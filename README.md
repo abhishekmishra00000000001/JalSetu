@@ -1,0 +1,49 @@
+# Pump Scheduling & Water Audit Copilot
+
+A software-only MVP for planning pump schedules and auditing estimated water use for Odisha lift irrigation schemes. The demo uses synthetic data; it does not connect to IoT devices or field sensors.
+
+## Current status
+
+The repository contains the Django project foundation. Phase 1 data models, migrations, and demo-data generation will be added next.
+
+## Windows setup (PowerShell)
+
+Install Python 3.11 or newer and Git. From the repository folder:
+
+    py -3.11 -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install --upgrade pip
+    pip install -r requirements.txt
+    Copy-Item .env.example .env
+
+The project uses SQLite by default for local development. Edit .env and set DATABASE_URL to a PostgreSQL connection string when PostgreSQL is available. Example:
+
+    DATABASE_URL=postgres://postgres:your-password@localhost:5432/pumpcopilot
+
+Create the local database tables and start Django:
+
+    python manage.py migrate
+    python manage.py runserver
+
+Open http://127.0.0.1:8000/admin/ for Django admin. Create an administrator with:
+
+    python manage.py createsuperuser
+
+## Project layout
+
+- config/ — Django settings and entry points
+- apps/core/ — districts, schemes, pumps, crops, and tariffs
+- apps/data_ingest/ — weather and external data ingestion
+- apps/scheduler/ — crop demand and pump scheduling
+- apps/audit/ — water balance and anomaly review
+- apps/copilot/ — question answering and reporting
+- apps/messaging/ — operator messages and outbox
+- apps/api/ — REST API
+
+## Configuration
+
+Copy .env.example to .env. Never commit .env or real credentials. DATABASE_URL is optional; if omitted, Django uses a local SQLite database.
+
+## Demo data and limitations
+
+Phase 1 will add reproducible synthetic district, scheme, pump, crop, tariff, and pump-log data. Pumped volume will be estimated from run hours multiplied by rated discharge. Schedules will be advisory; operators make final decisions.
