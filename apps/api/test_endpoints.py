@@ -203,3 +203,55 @@ class RoleAwareApiTests(TestCase):
         self.assertEqual(response.data["scheme_count"], 1)
         self.assertEqual(response.data["estimated_savings_30d"], Decimal("100"))
         self.assertEqual(response.data["top_loss_schemes"][0]["scheme"], self.scheme.name)
+        self.assertEqual(response.data["scheme_performance"][0]["scheme"], self.scheme.name)
+
+
+class SessionApiTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.user = get_user_model().objects.create_user(
+            username="session-official",
+            password="strong-test-pass",
+        )
+        group, _ = Group.objects.get_or_create(name="official")
+        self.user.groups.add(group)
+
+    def test_session_login_returns_user_roles_and_session_is_reused(self):
+        response = self.client.post(
+            reverse("auth-session"),
+            {"username": "session-official", "password": "strong-test-pass"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.data["is_authenticated"])
+        self.assertIn("official", response.data["roles"])
+        self.assertEqual(
+            self.client.get(reverse("auth-session")).data["username"],
+            "session-official",
+        )
+
+    def test_session_login_rejects_bad_credentials(self):
+        response = self.client.post(
+            reverse("auth-session"),
+            {"username": "session-official", "password": "wrong"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_session_login_requires_csrf_for_browser_clients(self):
+        client = APIClient(enforce_csrf_checks=True)
+        response = client.post(
+            reverse("auth-session"),
+            {"username": "session-official", "password": "strong-test-pass"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 403)
+        client.get(reverse("auth-csrf"))
+        token = client.cookies["csrftoken"].value
+        response = client.post(
+            reverse("auth-session"),
+            {"username": "session-official", "password": "strong-test-pass"},
+            format="json",
+            HTTP_X_CSRFTOKEN=token,
+        )
+        self.assertEqual(response.status_code, 200)

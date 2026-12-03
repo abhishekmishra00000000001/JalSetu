@@ -11,6 +11,8 @@ from .views import (
     SchemeScheduleView,
     SchemeViewSet,
     SchemeWaterBalanceView,
+    SessionView,
+    csrf_cookie,
 )
 
 router = DefaultRouter()
@@ -20,6 +22,8 @@ router.register("pump-logs", PumpLogViewSet, basename="pump-log")
 
 
 urlpatterns = [
+    path("auth/csrf/", csrf_cookie, name="auth-csrf"),
+    path("auth/session/", SessionView.as_view(), name="auth-session"),
     path("", include(router.urls)),
     path("alerts/", AlertListView.as_view(), name="alert-list"),
     path("alerts/<int:alert_id>/resolve/", AlertResolveView.as_view(), name="alert-resolve"),

@@ -4,7 +4,7 @@ A software-only MVP for planning pump schedules and auditing estimated water use
 
 ## Current status
 
-The repository contains the Django project foundation, Phase 1 data models, and repeatable synthetic demo-data generation.
+The repository includes the Django data model and APIs, weather ingestion, cost-aware schedule optimization, water audits and alerts, role-based access, and a React operations dashboard.
 
 ## Windows setup (PowerShell)
 
@@ -87,7 +87,7 @@ Schedule API routes:
 - `GET /api/schemes/{id}/schedule/?from=YYYY-MM-DD&to=YYYY-MM-DD`
 - `POST /api/schemes/{id}/schedule/generate/` with `{"start_date":"YYYY-MM-DD","days":7}`
 
-Schedule generation requires an authenticated user. Its response includes optimized cost, baseline cost, percent savings, and unmet water volume. Configure the operating window, per-pump daily run limit, and heavy-rain threshold with `SCHEDULER_*` variables in `.env`. Scheduling is advisory; the API does not send instructions to operators.
+Schedule generation requires an authenticated official or administrator. Its response includes optimized cost, baseline cost, percent savings, and unmet water volume. Configure the operating window, per-pump daily run limit, and heavy-rain threshold with `SCHEDULER_*` variables in `.env`. Scheduling is advisory; the API does not send instructions to operators.
 
 ## Water audit
 
@@ -109,13 +109,19 @@ Create the default API role groups once, then add users through Django admin:
 Use the `official` group for schedule generation, balance and alert views, alert resolution, and dashboard summary access. Add an `operator` user to the `operator` group and create an OperatorAssignment for each scheme they may report on. Operators can view and submit pump logs only for their assigned schemes; staff and superusers have administrator access.
 
 Available data routes include `GET /api/districts/`, `GET /api/schemes/`, `GET /api/schemes/{id}/`, `GET /api/schemes/{id}/water-balance/?period=week`, `GET /api/alerts/?district=&severity=&resolved=`, `POST /api/alerts/{id}/resolve/`, `POST /api/pump-logs/`, and `GET /api/dashboard/summary/`.
+
+The browser dashboard signs in through a CSRF-protected Django session. Create an account with `python manage.py createsuperuser` or Django admin, then use `python manage.py setup_roles` and assign the `official` or `admin` group to grant dashboard audit and schedule permissions.
 ## Frontend dashboard
 
-The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.
+The React/Vite dashboard in `frontend/` reads live districts, schemes, audit summaries, alerts, schedules, and water balances from Django. Official sign-in enables the protected audit and schedule actions. OpenStreetMap tiles require an internet connection.
 
-From the repository root, start the frontend with:
+Keep Django running in one terminal, then start the frontend in another:
+
+    python manage.py runserver
 
     cd frontend
     npm install
     npm run dev
+
+Vite proxies `/api` requests to `http://127.0.0.1:8000` during local development. Open the URL printed by Vite (usually `http://localhost:5173`).
 

@@ -3,9 +3,14 @@ from calendar import monthrange
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.contrib.auth import authenticate, login, logout
+from django.utils.decorators import method_decorator
+from django.views.decorators.csrf import csrf_protect
 from django.db.models import Count
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status, viewsets
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
@@ -35,6 +40,50 @@ from .serializers import (
 )
 
 ZERO = Decimal("0")
+
+
+@ensure_csrf_cookie
+def csrf_cookie(request):
+    """Set the CSRF cookie needed by the browser session login flow."""
+    return JsonResponse({"detail": "CSRF cookie set."})
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class SessionView(APIView):
+    """Expose the current browser session and a small session login/logout API."""
+
+    permission_classes = []
+
+    @staticmethod
+    def user_payload(user):
+        return {
+            "id": user.pk,
+            "username": user.get_username(),
+            "is_authenticated": user.is_authenticated,
+            "roles": list(user.groups.values_list("name", flat=True)),
+            "is_staff": user.is_staff,
+        }
+
+    def get(self, request):
+        if not request.user.is_authenticated:
+            return Response({"is_authenticated": False})
+        return Response(self.user_payload(request.user))
+
+    def post(self, request):
+        action = request.data.get("action", "login")
+        if action == "logout":
+            logout(request)
+            return Response({"is_authenticated": False})
+        username = request.data.get("username", "")
+        password = request.data.get("password", "")
+        user = authenticate(request, username=username, password=password)
+        if user is None:
+            return Response(
+                {"detail": "Username or password is incorrect."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        login(request, user)
+        return Response(self.user_payload(user))
 
 
 class DistrictViewSet(viewsets.ReadOnlyModelViewSet):
@@ -258,6 +307,21 @@ class DashboardSummaryView(APIView):
             key=lambda row: row["loss_estimate_m3"],
             reverse=True,
         )[:5]
+        scheme_performance = [
+            {
+                "scheme_id": balance.scheme_id,
+                "scheme": balance.scheme.name,
+                "district": balance.scheme.district.name,
+                "district_id": balance.scheme.district_id,
+                "loss_estimate_m3": max(
+                    Decimal(str(balance.pumped_m3))
+                    - Decimal(str(balance.delivered_est_m3)),
+                    ZERO,
+                ),
+                "efficiency_pct": balance.efficiency_pct,
+            }
+            for balance in latest_balances.values()
+        ]
 
         recent_runs = ScheduleRun.objects.filter(
             period_end__gte=today - timedelta(days=30),
@@ -285,5 +349,6 @@ class DashboardSummaryView(APIView):
                 "optimized_cost_30d": optimized_cost,
                 "estimated_savings_30d": savings,
                 "top_loss_schemes": top_losses,
+                "scheme_performance": scheme_performance,
             }
         )
