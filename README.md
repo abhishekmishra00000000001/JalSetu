@@ -4,7 +4,7 @@ A software-only MVP for planning pump schedules and auditing estimated water use
 
 ## Current status
 
-The repository contains the Django project foundation. Phase 1 data models, migrations, and demo-data generation will be added next.
+The repository contains the Django project foundation, Phase 1 data models, and repeatable synthetic demo-data generation.
 
 ## Windows setup (PowerShell)
 
@@ -46,7 +46,15 @@ Copy .env.example to .env. Never commit .env or real credentials. DATABASE_URL i
 
 ## Demo data and limitations
 
-Phase 1 will add reproducible synthetic district, scheme, pump, crop, tariff, and pump-log data. Pumped volume will be estimated from run hours multiplied by rated discharge. Schedules will be advisory; operators make final decisions.
+Generate or refresh the Phase 1 synthetic dataset after running migrations:
+
+    python scripts/generate_dummy_data.py
+
+The command creates three demo districts, nine demo schemes, pumps, paddy crop seasons and coefficients, a tariff, and 90 days of synthetic weather and pump logs. It includes demo scenarios for overpumping, a water deficit, high energy use, and missing recent logs. Run it again safely to refresh the demo records. To choose the last generated day:
+
+    python scripts/generate_dummy_data.py --end-date 2026-10-15
+
+The command only replaces pump logs for its demo pumps inside the generated 90-day period. Pumped volume is estimated from run hours multiplied by rated discharge. Schedules are advisory; operators make final decisions.
 ## Frontend dashboard
 
 The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.
