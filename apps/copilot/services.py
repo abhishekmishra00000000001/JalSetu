@@ -60,10 +60,10 @@ def _period(question: str) -> str:
     return f"{month.group(1)}-{month.group(2)}" if month else "month"
 
 
-def _fallback(question: str) -> tuple[str, list[dict], dict | None]:
+def _fallback(question: str, language: str = "auto") -> tuple[str, list[dict], dict | None]:
     """Answer common demo questions from the same safe database tools."""
     lowered = question.lower()
-    odia = _is_odia(question)
+    odia = language == "or" or (language == "auto" and _is_odia(question))
     period = _period(question)
     district = _find_district(question)
     scheme_id = _find_scheme_id(question)
@@ -178,14 +178,28 @@ def _format_fallback(tool_name: str, data: dict, odia: bool) -> str:
     return "ଏହି ସମୟରେ ଏହି ତଥ୍ୟ ଉପଲବ୍ଧ ନାହିଁ।" if odia else "That information is not available right now."
 
 
-def answer_question(question: str, history: list[dict] | None = None) -> dict:
+def answer_question(
+    question: str,
+    history: list[dict] | None = None,
+    language: str = "auto",
+) -> dict:
     """Answer a question using only allowlisted read-only tools and retrieved data."""
+    language_instructions = {
+        "auto": "Answer in the same language as the user's question, including English or Odia.",
+        "en": "Answer in English, even if the user's question is written in another language.",
+        "or": "Answer in Odia (ଓଡ଼ିଆ), even if the user's question is written in another language.",
+    }
+    selected_language = language if language in language_instructions else "auto"
+    system_prompt = SYSTEM_PROMPT.replace(
+        "Answer in the same language as the user's question, including English or Odia.",
+        language_instructions[selected_language],
+    )
     try:
-        provider = get_provider(SYSTEM_PROMPT)
+        provider = get_provider(system_prompt)
     except ProviderError:
         provider = None
     if provider is None:
-        answer, results, chart = _fallback(question)
+        answer, results, chart = _fallback(question, selected_language)
         return {"answer": answer, "mode": "offline", "results": results, "chart": chart}
 
     messages = list(history or [])[-12:]
@@ -219,11 +233,11 @@ def answer_question(question: str, history: list[dict] | None = None) -> dict:
                 })
             messages.append({"role": "user", "content": tool_blocks})
     except ProviderError:
-        answer, fallback_results, chart = _fallback(question)
+        answer, fallback_results, chart = _fallback(question, selected_language)
         return {"answer": answer, "mode": "offline", "results": fallback_results, "chart": chart}
 
     if not final_answer:
-        final_answer, fallback_results, fallback_chart = _fallback(question)
+        final_answer, fallback_results, fallback_chart = _fallback(question, selected_language)
         tool_results.extend(fallback_results)
     else:
         fallback_chart = None

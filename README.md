@@ -155,7 +155,7 @@ Officials and admins can use the **Operator demo** page in the dashboard to subm
 
 ## Operations copilot
 
-The **Copilot** page is available to signed-in officials and administrators. It can answer questions from saved water audits, estimated losses, open alerts, proposed schedules, optimizer comparisons, and operational reference notes. Its data tools are read-only and query the application's ORM; the language model does not receive database credentials or SQL access. Chat is available at `POST /api/copilot/chat/`, and scope-based Markdown reports are available at `POST /api/copilot/report/`.
+The **Copilot** page is available to signed-in officials and administrators. It can answer questions from saved water audits, estimated losses, open alerts, proposed schedules, optimizer comparisons, and operational reference notes. Choose Auto, English, or Odia for replies. Its data tools are read-only and query the application's ORM; the language model does not receive database credentials or SQL access. Chat is available at `POST /api/copilot/chat/`, and scope-based Markdown reports are available at `POST /api/copilot/report/`.
 
 The default provider is Anthropic. Add an API key to your private `.env` file to enable model-backed answers:
 
