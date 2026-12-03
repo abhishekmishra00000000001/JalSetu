@@ -4,7 +4,7 @@ A software-only MVP for planning pump schedules and auditing estimated water use
 
 ## Current status
 
-The repository includes the Django data model and APIs, weather ingestion, cost-aware schedule optimization, water audits and alerts, role-based access, a live React dashboard, and a simulated operator messaging flow.
+The repository includes the Django data model and APIs, weather ingestion, cost-aware schedule optimization, water audits and alerts, role-based access, a live React dashboard, a simulated operator messaging flow, and a grounded operations copilot with Markdown reports.
 
 ## Windows setup (PowerShell)
 
@@ -126,6 +126,22 @@ Queue those messages in the outbox, or send them for a specific day:
 `POST /api/messaging/inbound/` accepts the `LOG P1 6.5 42 3.2` format and records the inbound message and pump log. Public webhook requests must pass Twilio signature verification; set `MESSAGING_WEBHOOK_URL` to the exact external HTTPS callback URL when running behind a proxy. `MESSAGING_BACKEND=twilio` enables outbound Twilio SMS/WhatsApp using `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM`. Twilio remains off by default.
 
 Officials and admins can use the **Operator demo** page in the dashboard to submit a simulated SMS or WhatsApp log without contacting an external service. The simulator shows the saved pump log, generated confirmation, and recent outbox history. The API route is `POST /api/messaging/simulate/`; recent message records are available through `GET /api/messaging/outbox/`.
+
+## Operations copilot
+
+The **Copilot** page is available to signed-in officials and administrators. It can answer questions from saved water audits, estimated losses, open alerts, proposed schedules, optimizer comparisons, and operational reference notes. Its data tools are read-only and query the application's ORM; the language model does not receive database credentials or SQL access. Chat is available at `POST /api/copilot/chat/`, and scope-based Markdown reports are available at `POST /api/copilot/report/`.
+
+The default provider is Anthropic. Add an API key to your private `.env` file to enable model-backed answers:
+
+    LLM_PROVIDER=anthropic
+    ANTHROPIC_API_KEY=your-key
+    ANTHROPIC_MODEL=claude-sonnet-5
+
+Without a key, Copilot remains available in offline mode for supported lookups using the same read-only tools. Load the starter operational reference notes with:
+
+    python manage.py seed_knowledge_docs
+
+The command only creates missing notes, so edits to existing knowledge documents are preserved. Answers and reports are advisory: possible losses and water balances are estimates from saved pump logs, not confirmed meter readings or proof of a leak.
 
 ## Frontend dashboard
 
