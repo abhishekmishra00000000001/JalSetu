@@ -18,7 +18,7 @@ from .config import (
     SCHEDULER_OPERATING_START_HOUR,
     SCHEDULER_UNMET_DEMAND_PENALTY,
 )
-from .models import Schedule
+from .models import Schedule, ScheduleRun
 from .services import CropDemandError, calculate_daily_demand
 
 ZERO = Decimal("0")
@@ -279,6 +279,15 @@ def generate_schedule(
                     )
                 )
 
+    optimized_cost = _money(optimized_cost)
+    baseline_cost = _money(baseline_cost)
+    savings_pct = ZERO
+    if baseline_cost > ZERO:
+        savings_pct = ((baseline_cost - optimized_cost) / baseline_cost * 100).quantize(
+            Decimal("0.01"), rounding=ROUND_HALF_UP,
+        )
+    unmet_volume = _money(unmet_volume)
+
     with transaction.atomic():
         Schedule.objects.filter(
             scheme=scheme,
@@ -286,13 +295,16 @@ def generate_schedule(
             status=Schedule.Status.PROPOSED,
         ).delete()
         saved = Schedule.objects.bulk_create(planned_rows)
-
-    optimized_cost = _money(optimized_cost)
-    baseline_cost = _money(baseline_cost)
-    savings_pct = ZERO
-    if baseline_cost > ZERO:
-        savings_pct = ((baseline_cost - optimized_cost) / baseline_cost * 100).quantize(
-            Decimal("0.01"), rounding=ROUND_HALF_UP,
+        ScheduleRun.objects.update_or_create(
+            scheme=scheme,
+            period_start=start_date,
+            period_end=end_date,
+            defaults={
+                "optimized_cost": optimized_cost,
+                "baseline_cost": baseline_cost,
+                "savings_pct": savings_pct,
+                "unmet_volume_m3": unmet_volume,
+            },
         )
     return ScheduleGenerationResult(
         scheme_id=scheme.pk,
@@ -302,5 +314,5 @@ def generate_schedule(
         optimized_cost=optimized_cost,
         baseline_cost=baseline_cost,
         savings_pct=savings_pct,
-        unmet_volume_m3=_money(unmet_volume),
+        unmet_volume_m3=unmet_volume,
     )

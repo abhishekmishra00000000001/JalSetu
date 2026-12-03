@@ -75,3 +75,39 @@ class Schedule(models.Model):
 
     def __str__(self) -> str:
         return f"{self.pump.name} — {self.date} {self.start_time:%H:%M}-{self.end_time:%H:%M}"
+
+
+class ScheduleRun(models.Model):
+    """Saved optimizer summary for one scheme and schedule horizon."""
+
+    scheme = models.ForeignKey(
+        "core.Scheme",
+        on_delete=models.CASCADE,
+        related_name="schedule_runs",
+    )
+    period_start = models.DateField()
+    period_end = models.DateField()
+    optimized_cost = models.DecimalField(max_digits=14, decimal_places=2)
+    baseline_cost = models.DecimalField(max_digits=14, decimal_places=2)
+    savings_pct = models.DecimalField(max_digits=7, decimal_places=2)
+    unmet_volume_m3 = models.DecimalField(max_digits=14, decimal_places=2)
+    created_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["scheme", "period_start", "period_end"],
+                name="sched_run_scheme_period_uniq",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(period_end__gte=models.F("period_start")),
+                name="sched_run_period_order",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["scheme", "period_start"], name="sched_run_scheme_start_idx"),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.scheme.name} optimizer run ({self.period_start} to {self.period_end})"

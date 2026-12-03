@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
@@ -58,6 +59,8 @@ class SchemeScheduleApiTests(TestCase):
 
     def test_post_generates_schedule_and_returns_baseline_savings(self):
         user = get_user_model().objects.create_user(username="official", password="test-pass")
+        group, _ = Group.objects.get_or_create(name="official")
+        user.groups.add(group)
         self.client.force_authenticate(user=user)
         start_date = date.today() + timedelta(days=2)
         generated_row = SimpleNamespace(

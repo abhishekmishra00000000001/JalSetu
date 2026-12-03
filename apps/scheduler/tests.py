@@ -9,7 +9,7 @@ from apps.core.models import CropCoefficient, CropSeason, District, Pump, Scheme
 
 from apps.data_ingest.models import WeatherDaily
 
-from .models import Schedule
+from .models import Schedule, ScheduleRun
 from .optimizer import ScheduleGenerationError, generate_schedule
 from .services import CropDemandError, calculate_daily_demand
 
@@ -261,6 +261,7 @@ class SchedulerOptimizerTests(TestCase):
         self.assertGreater(result.baseline_cost, result.optimized_cost)
         self.assertGreater(result.savings_pct, Decimal("0"))
         self.assertTrue(result.schedules)
+        self.assertEqual(ScheduleRun.objects.filter(scheme=self.scheme).count(), 1)
         self.assertEqual(Schedule.objects.filter(scheme=self.scheme).count(), len(result.schedules))
         self.assertTrue(all(row.status == Schedule.Status.PROPOSED for row in result.schedules))
         self.assertTrue(all(row.start_time.hour < 18 for row in result.schedules))

@@ -99,6 +99,16 @@ Calculate balances and evaluate alerts for the previous seven days:
 The audit estimates pumped volume from pump-log run hours and rated discharge, then compares it with crop demand and effective rain. It checks for possible leakage or overdraw, repeated tail-end deficits, missing logs, and pump energy per run-hour outside configured rated-power bounds. Open alerts are refreshed on repeat runs instead of duplicated. Thresholds are set with `AUDIT_*` variables in `.env`.
 
 Pump anomalies use explicit rated-power sanity checks in this MVP. A statistical IsolationForest detector is deferred until enough per-pump history is available to train it reliably.
+
+## API and roles
+
+Create the default API role groups once, then add users through Django admin:
+
+    python manage.py setup_roles
+
+Use the `official` group for schedule generation, balance and alert views, alert resolution, and dashboard summary access. Add an `operator` user to the `operator` group and create an OperatorAssignment for each scheme they may report on. Operators can view and submit pump logs only for their assigned schemes; staff and superusers have administrator access.
+
+Available data routes include `GET /api/districts/`, `GET /api/schemes/`, `GET /api/schemes/{id}/`, `GET /api/schemes/{id}/water-balance/?period=week`, `GET /api/alerts/?district=&severity=&resolved=`, `POST /api/alerts/{id}/resolve/`, `POST /api/pump-logs/`, and `GET /api/dashboard/summary/`.
 ## Frontend dashboard
 
 The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.

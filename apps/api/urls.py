@@ -1,10 +1,38 @@
 """API route definitions."""
-from django.urls import path
+from django.urls import include, path
+from rest_framework.routers import DefaultRouter
 
-from .views import SchemeScheduleView
+from .views import (
+    AlertListView,
+    AlertResolveView,
+    DashboardSummaryView,
+    DistrictViewSet,
+    PumpLogViewSet,
+    SchemeScheduleView,
+    SchemeViewSet,
+    SchemeWaterBalanceView,
+)
+
+router = DefaultRouter()
+router.register("districts", DistrictViewSet, basename="district")
+router.register("schemes", SchemeViewSet, basename="scheme")
+router.register("pump-logs", PumpLogViewSet, basename="pump-log")
 
 
 urlpatterns = [
+    path("", include(router.urls)),
+    path("alerts/", AlertListView.as_view(), name="alert-list"),
+    path("alerts/<int:alert_id>/resolve/", AlertResolveView.as_view(), name="alert-resolve"),
+    path(
+        "dashboard/summary/",
+        DashboardSummaryView.as_view(),
+        name="dashboard-summary",
+    ),
+    path(
+        "schemes/<int:scheme_id>/water-balance/",
+        SchemeWaterBalanceView.as_view(),
+        name="scheme-water-balance",
+    ),
     path(
         "schemes/<int:scheme_id>/schedule/",
         SchemeScheduleView.as_view(),

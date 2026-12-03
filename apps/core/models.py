@@ -1,4 +1,5 @@
 """Core irrigation scheme models."""
+from django.conf import settings
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
@@ -243,3 +244,31 @@ class Tariff(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.valid_from} to {self.valid_to})"
+
+
+class OperatorAssignment(models.Model):
+    """Grant an operator access to submit readings for one scheme."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="irrigation_assignments",
+    )
+    scheme = models.ForeignKey(
+        Scheme,
+        on_delete=models.CASCADE,
+        related_name="operator_assignments",
+    )
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ["scheme__name", "user__username"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "scheme"],
+                name="core_operator_scheme_uniq",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user} — {self.scheme.name}"
