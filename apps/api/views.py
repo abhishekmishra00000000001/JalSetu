@@ -251,14 +251,36 @@ class PumpLogViewSet(viewsets.ModelViewSet):
         queryset = PumpLog.objects.select_related("pump", "pump__scheme")
         user = self.request.user
         if is_admin(user) or is_official(user):
-            return queryset
-        if has_role(user, "operator"):
+            pass
+        elif has_role(user, "operator"):
             scheme_ids = OperatorAssignment.objects.filter(
                 user=user,
                 is_active=True,
             ).values_list("scheme_id", flat=True)
-            return queryset.filter(pump__scheme_id__in=scheme_ids)
-        return queryset.none()
+            queryset = queryset.filter(pump__scheme_id__in=scheme_ids)
+        else:
+            return queryset.none()
+
+        scheme_id = self.request.query_params.get("scheme_id")
+        if scheme_id:
+            if not scheme_id.isdigit() or int(scheme_id) < 1:
+                raise ValidationError({"scheme_id": "Must be a positive scheme ID."})
+            queryset = queryset.filter(pump__scheme_id=int(scheme_id))
+
+        start_value = self.request.query_params.get("from")
+        end_value = self.request.query_params.get("to")
+        try:
+            start = date.fromisoformat(start_value) if start_value else None
+            end = date.fromisoformat(end_value) if end_value else None
+        except ValueError as exc:
+            raise ValidationError("Date filters must use YYYY-MM-DD.") from exc
+        if start:
+            queryset = queryset.filter(date__gte=start)
+        if end:
+            queryset = queryset.filter(date__lte=end)
+        if start and end and end < start:
+            raise ValidationError("The end date must be on or after the start date.")
+        return queryset
 
     def perform_create(self, serializer):
         user = self.request.user
