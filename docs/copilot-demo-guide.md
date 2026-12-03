@@ -1,9 +1,15 @@
 # Copilot demo guide
 
-Use the local dashboard with the synthetic demo data and a recent audit run. For the guidance example, load the starter reference notes from the Django terminal with `python manage.py seed_knowledge_docs`.
+Follow the [demo walkthrough](demo-walkthrough.md) to install the Windows dependencies and set up the Python virtual environment. Then run this from the repository root in PowerShell:
+
+```powershell
+.\demo.ps1
+```
+
+The launcher prepares the local SQLite demo, loads synthetic records and audit guidance, runs the audit, and starts Django and Vite. It prompts you to create a local superuser if one does not exist. Open the dashboard at <http://localhost:5173/>.
 
 1. In the dashboard, select **Official sign in** and sign in with an official or administrator account. Open **Copilot**.
-2. Enter each question in the chat box and select **Ask**. Use district names as saved in JalSetu. With the seeded dataset, replace Kalahandi with **Demo Kalahandi** and Ganjam with **Demo Ganjam** in the questions below. Otherwise, the offline lookup may search across all districts.
+2. Enter an English or Odia question in the chat box and select **Ask**. Use district names as saved in JalSetu. With the seeded dataset, replace Kalahandi with **Demo Kalahandi** and Ganjam with **Demo Ganjam** in the questions below. Otherwise, the offline lookup may search across all districts.
 
    | Try | What to show |
    | --- | --- |
