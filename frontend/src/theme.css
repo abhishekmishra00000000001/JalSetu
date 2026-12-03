@@ -1,0 +1,172 @@
+:root {
+  color-scheme: light;
+  background: #f2f5f1;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  background: #131b17;
+}
+
+.app-shell {
+  --theme-canvas: #f2f5f1;
+  --theme-surface: #fcfdfa;
+  --theme-surface-raised: #f7f9f6;
+  --theme-border: #e2e8e1;
+  --theme-text: #263b31;
+  --theme-muted: #718178;
+  min-height: 100vh;
+  color: var(--theme-text);
+  background: var(--theme-canvas);
+}
+
+.app-shell .main-area {
+  background: var(--theme-canvas);
+}
+
+.app-shell .card {
+  background-color: var(--theme-surface);
+  border-color: var(--theme-border);
+}
+
+.app-shell .topbar {
+  border-color: var(--theme-border);
+  background: rgb(250 252 249 / 92%);
+}
+
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid #e2e8e1;
+  border-radius: 9px;
+  color: #65796e;
+  background: #fcfdfa;
+  transition: color .18s, background-color .18s, border-color .18s;
+}
+
+.theme-toggle:hover {
+  color: #2f7d61;
+  border-color: #cbd9cf;
+  background: #f4f8f3;
+}
+
+.app-shell[data-theme="dark"] {
+  color-scheme: dark;
+  --theme-canvas: #131b17;
+  --theme-surface: #1c2721;
+  --theme-surface-raised: #222f28;
+  --theme-border: #34443a;
+  --theme-text: #e4ece6;
+  --theme-muted: #a4b2a9;
+  background: var(--theme-canvas);
+}
+
+.app-shell[data-theme="dark"] .main-area,
+.app-shell[data-theme="dark"] .topbar {
+  background: var(--theme-canvas);
+}
+
+.app-shell[data-theme="dark"] .topbar {
+  border-color: var(--theme-border);
+  background: rgb(25 36 30 / 94%);
+}
+
+.app-shell[data-theme="dark"] .card,
+.app-shell[data-theme="dark"] .district-filter,
+.app-shell[data-theme="dark"] .search-button,
+.app-shell[data-theme="dark"] .more-button,
+.app-shell[data-theme="dark"] .small-button,
+.app-shell[data-theme="dark"] .login-dialog,
+.app-shell[data-theme="dark"] .chat-message-body,
+.app-shell[data-theme="dark"] .quick-questions button,
+.app-shell[data-theme="dark"] .report-result,
+.app-shell[data-theme="dark"] .report-result pre,
+.app-shell[data-theme="dark"] .message-card {
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+  background: var(--theme-surface);
+}
+
+.app-shell[data-theme="dark"] .planner-controls,
+.app-shell[data-theme="dark"] .water-balance-card,
+.app-shell[data-theme="dark"] .message-preview,
+.app-shell[data-theme="dark"] .chat-transcript,
+.app-shell[data-theme="dark"] .copilot-chart,
+.app-shell[data-theme="dark"] .report-result-head {
+  border-color: var(--theme-border);
+  background: var(--theme-surface-raised);
+}
+
+.app-shell[data-theme="dark"] :is(.breadcrumbs strong, .page-head h1, .panel-head h2, .metric-value, .scheme-name, .efficiency b, .alert-copy strong, .placeholder h2, .login-dialog h2, .scheme-detail-title h2, .detail-chart-panel .panel-head h3, .detail-record-panel .panel-head h3, .chat-welcome > strong, .chat-message-body, .chat-text, .copilot-chart h3, .report-result-head strong, .message-card header strong, .water-balance-card strong, .water-balance-card b) {
+  color: var(--theme-text);
+}
+
+.app-shell[data-theme="dark"] :is(.breadcrumbs, .date, .page-head p, .panel-head p, .metric-label, .metric-change small, .scheme-name small, td, th, .alert-copy small, .alert-row time, .detail-disclaimer, .placeholder p, .login-dialog > p, .chat-welcome > small, .chat-sources, .copilot-note, .report-result-head small, .message-card p, .message-card time, .loading-note) {
+  color: var(--theme-muted);
+}
+
+.app-shell[data-theme="dark"] .district-filter select,
+.app-shell[data-theme="dark"] .search-field input,
+.app-shell[data-theme="dark"] .planner-controls select,
+.app-shell[data-theme="dark"] .planner-controls input,
+.app-shell[data-theme="dark"] .login-dialog input,
+.app-shell[data-theme="dark"] .simulator-form input,
+.app-shell[data-theme="dark"] .simulator-form select,
+.app-shell[data-theme="dark"] .report-form select,
+.app-shell[data-theme="dark"] .chat-composer textarea {
+  color: var(--theme-text);
+  border-color: var(--theme-border);
+  background: #18221d;
+}
+
+.app-shell[data-theme="dark"] .top-avatar {
+  color: #d7ebe0;
+  background: #315545;
+}
+
+.app-shell[data-theme="dark"] :is(.text-link, .metric-change span, .eyebrow, .no-alerts, .sample-note, .loading-note, .copilot-language-control > label, .report-form label) {
+  color: #91c9a8;
+}
+
+.app-shell[data-theme="dark"] .metric-change span.change-warn {
+  color: #e5b16b;
+}
+
+.app-shell[data-theme="dark"] .count {
+  color: #f0b19b;
+  background: #49332e;
+}
+
+.app-shell[data-theme="dark"] .theme-toggle {
+  color: #e5d28c;
+  border-color: #45554a;
+  background: #26332c;
+}
+
+.app-shell[data-theme="dark"] .theme-toggle:hover {
+  color: #ffe8a6;
+  background: #34463b;
+}
+
+.app-shell[data-theme="dark"] .table-scroll th,
+.app-shell[data-theme="dark"] .table-scroll td,
+.app-shell[data-theme="dark"] .alert-row,
+.app-shell[data-theme="dark"] .updated,
+.app-shell[data-theme="dark"] .profile {
+  border-color: var(--theme-border);
+}
+
+.app-shell[data-theme="dark"] .leaflet-tile-pane {
+  filter: brightness(.78) saturate(.8);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell,
+  .app-shell .card,
+  .app-shell .topbar,
+  .theme-toggle {
+    transition: background-color .2s ease, color .2s ease, border-color .2s ease;
+  }
+}
