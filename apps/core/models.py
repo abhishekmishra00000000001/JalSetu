@@ -138,3 +138,108 @@ class Pump(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.scheme.name})"
+
+class CropSeason(models.Model):
+    """A crop grown in a scheme during an irrigation season."""
+
+    class Season(models.TextChoices):
+        KHARIF = "kharif", "Kharif"
+        RABI = "rabi", "Rabi"
+        SUMMER = "summer", "Summer"
+
+    scheme = models.ForeignKey(
+        Scheme,
+        on_delete=models.CASCADE,
+        related_name="crop_seasons",
+    )
+    crop = models.CharField(max_length=80)
+    area_ha = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    sowing_date = models.DateField()
+    season = models.CharField(max_length=8, choices=Season.choices)
+
+    class Meta:
+        ordering = ["scheme__name", "sowing_date"]
+        indexes = [
+            models.Index(
+                fields=["scheme", "sowing_date"],
+                name="core_crop_season_sowing_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.crop} ({self.get_season_display()}) — {self.scheme.name}"
+
+
+class CropCoefficient(models.Model):
+    """FAO-56 crop coefficient for a crop growth stage."""
+
+    class Stage(models.TextChoices):
+        INITIAL = "initial", "Initial"
+        DEVELOPMENT = "development", "Development"
+        MID_SEASON = "mid_season", "Mid-season"
+        LATE_SEASON = "late_season", "Late-season"
+
+    crop = models.CharField(max_length=80)
+    stage = models.CharField(max_length=16, choices=Stage.choices)
+    kc = models.DecimalField(
+        max_digits=4,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01), MaxValueValidator(5)],
+    )
+    stage_days = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1)],
+    )
+
+    class Meta:
+        ordering = ["crop", "stage"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["crop", "stage"],
+                name="core_cropcoef_crop_stage_uniq",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.crop} — {self.get_stage_display()} (Kc {self.kc})"
+
+
+class Tariff(models.Model):
+    """Electricity tariff with peak and off-peak rates."""
+
+    name = models.CharField(max_length=120)
+    valid_from = models.DateField()
+    valid_to = models.DateField()
+    peak_start = models.TimeField()
+    peak_end = models.TimeField()
+    peak_rate = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0)],
+    )
+    offpeak_rate = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0)],
+    )
+
+    class Meta:
+        ordering = ["-valid_from", "name"]
+        indexes = [
+            models.Index(
+                fields=["valid_from", "valid_to"],
+                name="core_tariff_validity_idx",
+            ),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(valid_to__gte=models.F("valid_from")),
+                name="core_tariff_validity_order",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.valid_from} to {self.valid_to})"
