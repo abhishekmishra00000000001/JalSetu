@@ -88,6 +88,17 @@ Schedule API routes:
 - `POST /api/schemes/{id}/schedule/generate/` with `{"start_date":"YYYY-MM-DD","days":7}`
 
 Schedule generation requires an authenticated user. Its response includes optimized cost, baseline cost, percent savings, and unmet water volume. Configure the operating window, per-pump daily run limit, and heavy-rain threshold with `SCHEDULER_*` variables in `.env`. Scheduling is advisory; the API does not send instructions to operators.
+
+## Water audit
+
+Calculate balances and evaluate alerts for the previous seven days:
+
+    python manage.py run_audit
+    python manage.py run_audit --scheme-id 1 --start-date 2026-06-01 --end-date 2026-06-07
+
+The audit estimates pumped volume from pump-log run hours and rated discharge, then compares it with crop demand and effective rain. It checks for possible leakage or overdraw, repeated tail-end deficits, missing logs, and pump energy per run-hour outside configured rated-power bounds. Open alerts are refreshed on repeat runs instead of duplicated. Thresholds are set with `AUDIT_*` variables in `.env`.
+
+Pump anomalies use explicit rated-power sanity checks in this MVP. A statistical IsolationForest detector is deferred until enough per-pump history is available to train it reliably.
 ## Frontend dashboard
 
 The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.
