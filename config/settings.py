@@ -100,3 +100,10 @@ REST_FRAMEWORK = {
         "rest_framework.permissions.IsAuthenticatedOrReadOnly",
     ],
 }
+
+WEATHER_API_TIMEOUT_SECONDS = int(os.getenv("WEATHER_API_TIMEOUT_SECONDS", "15"))
+WEATHER_API_MAX_RETRIES = int(os.getenv("WEATHER_API_MAX_RETRIES", "2"))
+WEATHER_API_CACHE_SECONDS = int(os.getenv("WEATHER_API_CACHE_SECONDS", "21600"))
+USE_CACHED_WEATHER_FALLBACK = os.getenv(
+    "USE_CACHED_WEATHER_FALLBACK", "True"
+).lower() in {"1", "true", "yes"}
