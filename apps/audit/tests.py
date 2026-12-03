@@ -1,12 +1,13 @@
 """Tests for audit input models."""
 from datetime import date
 
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import TestCase
 
 from apps.core.models import District, Pump, Scheme
 
-from .models import PumpLog, WaterBalance
+from .models import Alert, PumpLog, WaterBalance
 
 
 class PumpLogModelTests(TestCase):
@@ -91,3 +92,72 @@ class WaterBalanceModelTests(TestCase):
 
         with self.assertRaises(IntegrityError), transaction.atomic():
             WaterBalance.objects.create(**self.balance_fields)
+
+class AlertModelTests(TestCase):
+    """Tests for alert targets and validation."""
+
+    def setUp(self):
+        district = District.objects.create(
+            name="Kalahandi",
+            code="KAL",
+            latitude=19.9,
+            longitude=83.1,
+        )
+        self.scheme = Scheme.objects.create(
+            name="Mukhiguda Lift",
+            district=district,
+            latitude=19.7,
+            longitude=83.2,
+            command_area_ha=125.5,
+        )
+        self.pump = Pump.objects.create(
+            scheme=self.scheme,
+            name="Pump 1",
+            rated_power_kw=55,
+            rated_discharge_m3h=140,
+            rated_head_m=20,
+            install_year=2019,
+        )
+
+    def test_alert_can_target_pump_and_defaults_to_unresolved(self):
+        alert = Alert.objects.create(
+            scheme=self.scheme,
+            pump=self.pump,
+            type=Alert.AlertType.PUMP_ANOMALY,
+            severity=Alert.Severity.WARNING,
+            message="Energy use is above the rated draw.",
+            suggested_action="Inspect Pump 1.",
+        )
+
+        self.assertFalse(alert.resolved)
+        self.assertEqual(self.pump.alerts.get(pk=alert.pk), alert)
+        self.assertEqual(str(alert), "Pump anomaly — Pump 1")
+
+    def test_alert_requires_a_scheme_or_pump(self):
+        alert = Alert(
+            type=Alert.AlertType.MISSING_LOG,
+            severity=Alert.Severity.INFO,
+            message="No operator log was received.",
+        )
+
+        with self.assertRaises(ValidationError):
+            alert.full_clean()
+
+    def test_alert_rejects_pump_from_another_scheme(self):
+        other_scheme = Scheme.objects.create(
+            name="Attabira Lift",
+            district=self.scheme.district,
+            latitude=21.34,
+            longitude=83.61,
+            command_area_ha=220,
+        )
+        alert = Alert(
+            scheme=other_scheme,
+            pump=self.pump,
+            type=Alert.AlertType.PUMP_ANOMALY,
+            severity=Alert.Severity.WARNING,
+            message="Pump belongs to another scheme.",
+        )
+
+        with self.assertRaises(ValidationError):
+            alert.full_clean()
