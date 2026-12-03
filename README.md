@@ -55,6 +55,23 @@ The command creates three demo districts, nine demo schemes, pumps, paddy crop s
     python scripts/generate_dummy_data.py --end-date 2026-10-15
 
 The command only replaces pump logs for its demo pumps inside the generated 90-day period. Pumped volume is estimated from run hours multiplied by rated discharge. Schedules are advisory; operators make final decisions.
+
+## Weather ingestion
+
+Fetch seven days of weather for all schemes (or pass `--scheme-id` to select one):
+
+    python manage.py fetch_weather
+
+Historical daily weather comes from NASA POWER, with reference ET0 from Open-Meteo's archive endpoint. If POWER has not published a recent daily value yet, the command uses Open-Meteo's historical archive. Current and forecast days come from Open-Meteo. Responses are cached and transient failures are retried. If providers are unavailable, the command uses the bundled synthetic sample data unless `--no-fallback` is supplied. Configure timeout, retries, cache lifetime, and fallback behavior with the `WEATHER_API_*` and `USE_CACHED_WEATHER_FALLBACK` variables in `.env`.
+
+Data sources: [Open-Meteo forecast and historical APIs](https://open-meteo.com/en/docs) and [NASA POWER Daily API](https://power.larc.nasa.gov/docs/services/api/temporal/daily/).
+
+For a date range or a specific provider:
+
+    python manage.py fetch_weather --start-date 2026-06-01 --end-date 2026-06-07
+    python manage.py fetch_weather --start-date 2026-05-01 --end-date 2026-05-07 --provider nasa-power
+
+NDVI is optional and currently has a no-network `SentinelNDVIStub` interface. Weather ingestion does not depend on satellite data.
 ## Frontend dashboard
 
 The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.
