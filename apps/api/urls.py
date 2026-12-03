@@ -1,6 +1,7 @@
 """API route definitions."""
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from apps.messaging.api import InboundMessageView, MessageListView, OperatorSimulatorView
 
 from .views import (
     AlertListView,
@@ -24,6 +25,9 @@ router.register("pump-logs", PumpLogViewSet, basename="pump-log")
 urlpatterns = [
     path("auth/csrf/", csrf_cookie, name="auth-csrf"),
     path("auth/session/", SessionView.as_view(), name="auth-session"),
+    path("messaging/inbound/", InboundMessageView.as_view(), name="messaging-inbound"),
+    path("messaging/simulate/", OperatorSimulatorView.as_view(), name="messaging-simulate"),
+    path("messaging/outbox/", MessageListView.as_view(), name="messaging-outbox"),
     path("", include(router.urls)),
     path("alerts/", AlertListView.as_view(), name="alert-list"),
     path("alerts/<int:alert_id>/resolve/", AlertResolveView.as_view(), name="alert-resolve"),

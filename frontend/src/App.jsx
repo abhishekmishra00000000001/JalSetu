@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, CircleHelp, Droplets, FileDown, Gauge, LayoutDashboard, LogIn, LogOut, MapPin, Menu, Search, ShieldCheck, Waves, Zap } from "lucide-react";
+import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, CircleHelp, Droplets, FileDown, Gauge, LayoutDashboard, LogIn, LogOut, MapPin, Menu, Search, Send, ShieldCheck, Smartphone, Waves, Zap } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
 
-const navigation = [["Overview", LayoutDashboard], ["Schemes", MapPin], ["Schedules", CalendarDays], ["Alerts", ShieldCheck]];
+const navigation = [["Overview", LayoutDashboard], ["Schemes", MapPin], ["Schedules", CalendarDays], ["Alerts", ShieldCheck], ["Operator demo", Smartphone]];
 const API = "/api";
 
 function readCookie(name) {
@@ -92,6 +92,14 @@ function App() {
   const [waterBalance, setWaterBalance] = useState(null);
   const [balanceBusy, setBalanceBusy] = useState(false);
   const [schemeSearch, setSchemeSearch] = useState("");
+  const [messages, setMessages] = useState([]);
+  const [pumpCode, setPumpCode] = useState("P1");
+  const [runHours, setRunHours] = useState("6.5");
+  const [energyKwh, setEnergyKwh] = useState("42");
+  const [canalLevel, setCanalLevel] = useState("3.2");
+  const [messageChannel, setMessageChannel] = useState("sms");
+  const [simulatorBusy, setSimulatorBusy] = useState(false);
+  const [simulatorResult, setSimulatorResult] = useState(null);
   const canManage = Boolean(user && (user.is_staff || user.roles?.some((role) => ["official", "admin"].includes(role))));
 
   const performance = useMemo(() => new Map((summary?.scheme_performance ?? []).map((item) => [item.scheme_id, item])), [summary]);
@@ -100,6 +108,9 @@ function App() {
     const efficiency = info ? Number(info.efficiency_pct) : null;
     return { ...scheme, efficiency, loss: info ? Number(info.loss_estimate_m3) : null, state: efficiency === null ? null : efficiency < 45 ? "critical" : efficiency < 70 ? "watch" : "healthy" };
   }), [schemes, district, performance]);
+  const currentSchemeId = rows.some((scheme) => String(scheme.id) === selectedScheme)
+    ? selectedScheme
+    : String(rows[0]?.id ?? "");
   const visibleAlerts = useMemo(() => alerts.filter((item) => {
     const districtMatches = district === "all" || String(schemes.find((scheme) => scheme.id === item.scheme)?.district) === district;
     return districtMatches && (alertFilter === "all" || (alertFilter === "open" ? !item.resolved : item.resolved));
@@ -146,17 +157,41 @@ function App() {
   }, [startDate, scheduleDays]);
 
   const loadSchedules = useCallback(async () => {
-    if (!selectedScheme) return;
+    if (!currentSchemeId) return;
     try {
-      const items = await api(`/schemes/${selectedScheme}/schedule/?${schemeQuery}`);
+      const items = await api(`/schemes/${currentSchemeId}/schedule/?${schemeQuery}`);
       setSchedules(items);
       setError("");
     } catch (requestError) {
       setError(requestError.message);
     }
-  }, [selectedScheme, schemeQuery]);
+  }, [currentSchemeId, schemeQuery]);
+
+  const loadMessages = useCallback(async () => {
+    try { setMessages(await api("/messaging/outbox/")); }
+    catch (requestError) { setToast(requestError.message); }
+  }, []);
 
   useEffect(() => { if (active === "Schedules") loadSchedules(); }, [active, loadSchedules]);
+  useEffect(() => { if (active === "Operator demo" && canManage) loadMessages(); }, [active, canManage, loadMessages]);
+
+  const submitSimulatedLog = async (event) => {
+    event.preventDefault();
+    if (!currentSchemeId) return;
+    setSimulatorBusy(true);
+    setSimulatorResult(null);
+    try {
+      const body = `LOG ${pumpCode.trim()} ${runHours} ${energyKwh}${canalLevel === "" ? "" : ` ${canalLevel}`}`;
+      const result = await api("/messaging/simulate/", {
+        method: "POST",
+        body: JSON.stringify({ scheme_id: currentSchemeId, body, channel: messageChannel }),
+      });
+      setSimulatorResult(result);
+      await loadMessages();
+      setToast("Simulated operator reading recorded");
+    } catch (requestError) { setToast(requestError.message); }
+    finally { setSimulatorBusy(false); }
+  };
 
   const loadBalance = async (schemeId) => {
     setBalanceBusy(true);
@@ -192,10 +227,10 @@ function App() {
   };
 
   const generateSchedule = async () => {
-    if (!selectedScheme) return;
+    if (!currentSchemeId) return;
     setScheduleBusy(true); setScheduleResult(null);
     try {
-      const result = await api(`/schemes/${selectedScheme}/schedule/generate/`, { method: "POST", body: JSON.stringify({ start_date: startDate, days: Number(scheduleDays) }) });
+      const result = await api(`/schemes/${currentSchemeId}/schedule/generate/`, { method: "POST", body: JSON.stringify({ start_date: startDate, days: Number(scheduleDays) }) });
       setScheduleResult(result); setSchedules(result.schedules); setToast("Schedule generated and saved");
     } catch (requestError) { setToast(requestError.message); }
     finally { setScheduleBusy(false); }
@@ -209,8 +244,8 @@ function App() {
     const link = document.createElement("a"); link.href = url; link.download = "jalsetu-schemes.csv"; link.click(); URL.revokeObjectURL(url);
   };
 
-  const title = { Schemes: "Scheme directory", Schedules: "Pump schedules", Alerts: "Alert center" };
-  const copy = { Schemes: "Browse live scheme locations, pump counts, and the latest audit efficiency.", Schedules: "Review saved pump plans or generate a cost-aware schedule for a scheme.", Alerts: "Review audit findings and mark resolved items after follow-up." };
+  const title = { Schemes: "Scheme directory", Schedules: "Pump schedules", Alerts: "Alert center", "Operator demo": "Operator log simulator" };
+  const copy = { Schemes: "Browse live scheme locations, pump counts, and the latest audit efficiency.", Schedules: "Review saved pump plans or generate a cost-aware schedule for a scheme.", Alerts: "Review audit findings and mark resolved items after follow-up.", "Operator demo": "Send a sample SMS or WhatsApp reading and see it saved to the message outbox and pump log." };
   const efficiency = summary?.average_efficiency_pct;
   const savings = summary?.estimated_savings_30d;
   const chartData = rows.filter((scheme) => scheme.efficiency !== null).map((scheme) => ({ name: scheme.name.length > 14 ? `${scheme.name.slice(0, 12)}…` : scheme.name, efficiency: scheme.efficiency }));
@@ -226,7 +261,7 @@ function App() {
             <article className="card panel map-panel"><div className="panel-head"><div><h2>Scheme locations</h2><p>{rows.length} live schemes in view</p></div><button className="more-button" onClick={() => setActive("Schemes")} aria-label="Open scheme directory"><MapPin size={17}/></button></div><SchemeMap rows={rows}/></article></section>
           <section className="dashboard-grid bottom-grid"><article className="card panel"><div className="panel-head"><div><h2>Scheme performance</h2><p>Live directory with latest audit status</p></div><button className="text-link" onClick={() => setActive("Schemes")}>View all <ArrowUpRight size={13}/></button></div><SchemeTable rows={[...rows].sort((a, b) => (a.efficiency ?? 101) - (b.efficiency ?? 101)).slice(0, 5)} onBalance={loadBalance}/></article><article className="card panel alerts-panel"><div className="panel-head"><div><h2>Needs attention <span className="count">{summary?.open_alert_count ?? "—"}</span></h2><p>Latest unresolved audit findings</p></div><button className="text-link" onClick={() => setActive("Alerts")}>View all <ArrowUpRight size={13}/></button></div>{summary ? <div className="alert-list">{visibleAlerts.slice(0, 4).map((item) => <AlertItem key={item.id} alert={item}/>)}{visibleAlerts.length === 0 && <p className="no-alerts"><Check size={16}/>No open alerts for this district</p>}</div> : <div className="empty-state compact"><ShieldCheck size={19}/><p>Sign in as an official to review audit alerts.</p><button className="text-link" onClick={() => setShowLogin(true)}>Sign in <ArrowUpRight size={13}/></button></div>}</article></section>
           <p className="sample-note"><i/>Live scheme directory. Audit and alert data is shown after official sign in.</p>
-        </> : active === "Schemes" ? <section className="card panel"><div className="panel-head"><div><h2>Schemes ({rows.length})</h2><p>District, location, pump count, and latest water audit</p></div><label className="search-field"><Search size={15}/><input value={schemeSearch} onChange={(event) => setSchemeSearch(event.target.value)} placeholder="Search schemes"/></label></div><SchemeTable rows={rows.filter((item) => `${item.name} ${item.district_name}`.toLowerCase().includes(schemeSearch.toLowerCase()))} onBalance={loadBalance}/>{waterBalance && <WaterBalanceCard balance={waterBalance}/ >}{balanceBusy && <p className="loading-note">Loading water balance…</p>}</section> : active === "Schedules" ? <section className="card panel"><div className="panel-head"><div><h2>Schedule planner</h2><p>View the current plan or generate an optimized schedule</p></div><CalendarDays size={19} color="#548d75"/></div><div className="planner-controls"><label>Scheme<select value={selectedScheme} onChange={(event) => { setSelectedScheme(event.target.value); setScheduleResult(null); }}><option value="">Choose a scheme</option>{rows.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.district_name}</option>)}</select></label><label>Start date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)}/></label><label>Days<select value={scheduleDays} onChange={(event) => setScheduleDays(Number(event.target.value))}><option value={1}>1 day</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={14}>14 days</option></select></label><button className="primary-button" disabled={!canManage || !selectedScheme || scheduleBusy} onClick={generateSchedule}>{scheduleBusy ? "Generating…" : "Generate schedule"}</button></div>{!canManage && <div className="info-banner"><ShieldCheck size={16}/>Sign in with an official or admin account to generate schedules. Existing schedules are visible without signing in.<button className="text-link" onClick={() => setShowLogin(true)}>Sign in</button></div>}{scheduleResult && <div className="result-banner"><Check size={16}/><span>Plan saved · ₹{formatNumber(scheduleResult.optimized_cost)} estimated cost · {formatNumber(scheduleResult.savings_pct, 1)}% savings · {formatNumber(scheduleResult.unmet_volume_m3, 1)} m³ unmet demand</span></div>}<div className="table-scroll"><table><thead><tr><th>DATE</th><th>PUMP</th><th>TIME</th><th>PLANNED VOLUME</th><th>EST. COST</th><th>STATUS</th></tr></thead><tbody>{schedules.map((item) => <tr key={item.id}><td>{item.date}</td><td>{item.pump_name}</td><td>{item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}</td><td>{formatNumber(item.planned_volume_m3, 1)} m³</td><td>₹{formatNumber(item.planned_cost, 2)}</td><td><span className="status healthy">{item.status}</span></td></tr>)}</tbody></table>{!schedules.length && <div className="empty-state"><CalendarDays size={20}/><p>No saved schedule for this scheme and date range.</p></div>}</div></section> : <section className="card panel"><div className="panel-head"><div><h2>Audit alerts</h2><p>{visibleAlerts.length} items · {user ? "official review" : "sign in to view details"}</p></div><label className="district-filter"><select value={alertFilter} onChange={(event) => setAlertFilter(event.target.value)} aria-label="Filter alerts"><option value="open">Open alerts</option><option value="resolved">Resolved alerts</option><option value="all">All alerts</option></select><ChevronDown size={13}/></label></div>{user ? <div className="full-alert-list">{visibleAlerts.map((item) => <AlertItem key={item.id} alert={item} onResolve={canManage ? resolveAlert : null} busy={busyAlert === item.id}/>)}{!visibleAlerts.length && <div className="empty-state"><Check size={20}/><p>No alerts match this filter.</p></div>}</div> : <div className="empty-state"><ShieldCheck size={21}/><p>Alert records are available to signed-in officials and administrators.</p><button className="primary-button" onClick={() => setShowLogin(true)}><LogIn size={15}/>Official sign in</button></div>}</section>}
+        </> : active === "Schemes" ? <section className="card panel"><div className="panel-head"><div><h2>Schemes ({rows.length})</h2><p>District, location, pump count, and latest water audit</p></div><label className="search-field"><Search size={15}/><input value={schemeSearch} onChange={(event) => setSchemeSearch(event.target.value)} placeholder="Search schemes"/></label></div><SchemeTable rows={rows.filter((item) => `${item.name} ${item.district_name}`.toLowerCase().includes(schemeSearch.toLowerCase()))} onBalance={loadBalance}/>{waterBalance && <WaterBalanceCard balance={waterBalance}/ >}{balanceBusy && <p className="loading-note">Loading water balance…</p>}</section> : active === "Schedules" ? <section className="card panel"><div className="panel-head"><div><h2>Schedule planner</h2><p>View the current plan or generate an optimized schedule</p></div><CalendarDays size={19} color="#548d75"/></div><div className="planner-controls"><label>Scheme<select value={currentSchemeId} onChange={(event) => { setSelectedScheme(event.target.value); setScheduleResult(null); }}><option value="">Choose a scheme</option>{rows.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.district_name}</option>)}</select></label><label>Start date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)}/></label><label>Days<select value={scheduleDays} onChange={(event) => setScheduleDays(Number(event.target.value))}><option value={1}>1 day</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={14}>14 days</option></select></label><button className="primary-button" disabled={!canManage || !currentSchemeId || scheduleBusy} onClick={generateSchedule}>{scheduleBusy ? "Generating…" : "Generate schedule"}</button></div>{!canManage && <div className="info-banner"><ShieldCheck size={16}/>Sign in with an official or admin account to generate schedules. Existing schedules are visible without signing in.<button className="text-link" onClick={() => setShowLogin(true)}>Sign in</button></div>}{scheduleResult && <div className="result-banner"><Check size={16}/><span>Plan saved · ₹{formatNumber(scheduleResult.optimized_cost)} estimated cost · {formatNumber(scheduleResult.savings_pct, 1)}% savings · {formatNumber(scheduleResult.unmet_volume_m3, 1)} m³ unmet demand</span></div>}<div className="table-scroll"><table><thead><tr><th>DATE</th><th>PUMP</th><th>TIME</th><th>PLANNED VOLUME</th><th>EST. COST</th><th>STATUS</th></tr></thead><tbody>{schedules.map((item) => <tr key={item.id}><td>{item.date}</td><td>{item.pump_name}</td><td>{item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}</td><td>{formatNumber(item.planned_volume_m3, 1)} m³</td><td>₹{formatNumber(item.planned_cost, 2)}</td><td><span className="status healthy">{item.status}</span></td></tr>)}</tbody></table>{!schedules.length && <div className="empty-state"><CalendarDays size={20}/><p>No saved schedule for this scheme and date range.</p></div>}</div></section> : active === "Operator demo" ? <OperatorSimulator canManage={canManage} onSignIn={() => setShowLogin(true)} schemes={rows} selectedScheme={currentSchemeId} setSelectedScheme={setSelectedScheme} pumpCode={pumpCode} setPumpCode={setPumpCode} runHours={runHours} setRunHours={setRunHours} energyKwh={energyKwh} setEnergyKwh={setEnergyKwh} canalLevel={canalLevel} setCanalLevel={setCanalLevel} messageChannel={messageChannel} setMessageChannel={setMessageChannel} onSubmit={submitSimulatedLog} busy={simulatorBusy} result={simulatorResult} messages={messages} onRefresh={loadMessages}/> : <section className="card panel"><div className="panel-head"><div><h2>Audit alerts</h2><p>{visibleAlerts.length} items · {user ? "official review" : "sign in to view details"}</p></div><label className="district-filter"><select value={alertFilter} onChange={(event) => setAlertFilter(event.target.value)} aria-label="Filter alerts"><option value="open">Open alerts</option><option value="resolved">Resolved alerts</option><option value="all">All alerts</option></select><ChevronDown size={13}/></label></div>{user ? <div className="full-alert-list">{visibleAlerts.map((item) => <AlertItem key={item.id} alert={item} onResolve={canManage ? resolveAlert : null} busy={busyAlert === item.id}/>)}{!visibleAlerts.length && <div className="empty-state"><Check size={20}/><p>No alerts match this filter.</p></div>}</div> : <div className="empty-state"><ShieldCheck size={21}/><p>Alert records are available to signed-in officials and administrators.</p><button className="primary-button" onClick={() => setShowLogin(true)}><LogIn size={15}/>Official sign in</button></div>}</section>}
       </div>
     </main>{menuOpen && <button className="scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation"/>}{toast && <div className="toast"><Check size={15}/>{toast}</div>}{showLogin && <LoginDialog onClose={() => { setShowLogin(false); setLoginError(""); }} onLogin={signIn} busy={loginBusy} error={loginError}/>}
   </div>;
@@ -234,6 +269,11 @@ function App() {
 
 function SchemeTable({ rows, onBalance }) {
   return <div className="table-scroll"><table><thead><tr><th>SCHEME</th><th>DISTRICT</th><th>PUMPS</th><th>EFFICIENCY</th><th>STATUS</th><th>AUDIT</th></tr></thead><tbody>{rows.map((scheme) => <tr key={scheme.id}><td><strong className="scheme-name">{scheme.name}<small>{scheme.source_type} source · {formatNumber(scheme.command_area_ha, 1)} ha</small></strong></td><td>{scheme.district_name}</td><td>{scheme.pump_count} pumps</td><td>{scheme.efficiency === null ? "—" : <div className="efficiency"><span><i className={scheme.state} style={{ width: `${scheme.efficiency}%` }}/></span><b>{formatNumber(scheme.efficiency)}%</b></div>}</td><td><Status state={scheme.state}/></td><td><button className="text-link" onClick={() => onBalance(scheme.id)}>Water balance</button></td></tr>)}</tbody></table>{!rows.length && <div className="empty-state"><MapPin size={20}/><p>No schemes match the current filter.</p></div>}</div>;
+}
+
+function OperatorSimulator({ canManage, onSignIn, schemes, selectedScheme, setSelectedScheme, pumpCode, setPumpCode, runHours, setRunHours, energyKwh, setEnergyKwh, canalLevel, setCanalLevel, messageChannel, setMessageChannel, onSubmit, busy, result, messages, onRefresh }) {
+  if (!canManage) return <section className="card panel"><div className="empty-state"><Smartphone size={23}/><h2>Official sign-in required</h2><p>The simulator writes sample readings to a real scheme's pump log. Sign in with an official or admin account to use it.</p><button className="primary-button" onClick={onSignIn}><LogIn size={15}/>Sign in</button></div></section>;
+  return <div className="simulator-layout"><section className="card panel simulator-panel"><div className="panel-head"><div><h2>Send a simulated operator reading</h2><p>This follows the same parser and saves an inbound message plus a PumpLog.</p></div><Smartphone size={19} color="#548d75"/></div><form className="simulator-form" onSubmit={onSubmit}><label>Scheme<select value={selectedScheme} onChange={(event) => setSelectedScheme(event.target.value)} required><option value="">Choose a scheme</option>{schemes.map((scheme) => <option value={scheme.id} key={scheme.id}>{scheme.name} · {scheme.district_name}</option>)}</select></label><div className="simulator-input-grid"><label>Pump code<input value={pumpCode} onChange={(event) => setPumpCode(event.target.value)} placeholder="P1" required/></label><label>Run hours<input type="number" min="0" max="24" step="0.01" value={runHours} onChange={(event) => setRunHours(event.target.value)} required/></label><label>Energy (kWh)<input type="number" min="0" step="0.01" value={energyKwh} onChange={(event) => setEnergyKwh(event.target.value)} required/></label><label>Canal level (m)<input type="number" min="0" step="0.01" value={canalLevel} onChange={(event) => setCanalLevel(event.target.value)}/></label></div><label>Channel<select value={messageChannel} onChange={(event) => setMessageChannel(event.target.value)}><option value="sms">SMS</option><option value="whatsapp">WhatsApp</option></select></label><div className="message-preview"><small>Message preview</small><code>LOG {pumpCode || "P1"} {runHours || "0"} {energyKwh || "0"}{canalLevel ? ` ${canalLevel}` : ""}</code></div><button className="primary-button" disabled={busy || !selectedScheme}><Send size={15}/>{busy ? "Recording…" : "Send simulated message"}</button></form>{result && <div className="sim-result"><Check size={16}/><div><strong>Reading recorded for {result.log.pump_name}</strong><small>{result.log.run_hours} h · {result.log.energy_kwh} kWh · {result.log.date}</small><small>Reply saved to outbox: {result.confirmation.status}</small></div></div>}</section><section className="card panel message-history"><div className="panel-head"><div><h2>Message history</h2><p>Latest inbound readings and delivery status</p></div><button className="more-button" onClick={onRefresh} aria-label="Refresh message history"><Activity size={16}/></button></div><div className="message-history-list">{messages.map((message) => <article className="message-card" key={message.id}><header><span className={`message-tag ${message.direction === "in" ? "inbound" : "outbound"}`}>{message.direction === "in" ? "IN" : "OUT"}</span><strong>{message.phone || "Operator"}</strong><span className={`message-status ${message.status}`}>{message.status}</span></header><p>{message.body}</p><time>{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(message.created_at))}</time></article>)}{!messages.length && <div className="empty-state"><Activity size={18}/><p>No messages recorded yet.</p></div>}</div></section></div>;
 }
 
 function WaterBalanceCard({ balance }) {

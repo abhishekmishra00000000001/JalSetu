@@ -4,7 +4,7 @@ A software-only MVP for planning pump schedules and auditing estimated water use
 
 ## Current status
 
-The repository includes the Django data model and APIs, weather ingestion, cost-aware schedule optimization, water audits and alerts, role-based access, and a React operations dashboard.
+The repository includes the Django data model and APIs, weather ingestion, cost-aware schedule optimization, water audits and alerts, role-based access, a live React dashboard, and a simulated operator messaging flow.
 
 ## Windows setup (PowerShell)
 
@@ -111,6 +111,22 @@ Use the `official` group for schedule generation, balance and alert views, alert
 Available data routes include `GET /api/districts/`, `GET /api/schemes/`, `GET /api/schemes/{id}/`, `GET /api/schemes/{id}/water-balance/?period=week`, `GET /api/alerts/?district=&severity=&resolved=`, `POST /api/alerts/{id}/resolve/`, `POST /api/pump-logs/`, and `GET /api/dashboard/summary/`.
 
 The browser dashboard signs in through a CSRF-protected Django session. Create an account with `python manage.py createsuperuser` or Django admin, then use `python manage.py setup_roles` and assign the `official` or `admin` group to grant dashboard audit and schedule permissions.
+
+## Operator messaging
+
+The default `MESSAGING_BACKEND=console` keeps outbound messages in the database outbox and never contacts a phone provider. Each scheme can have an operator phone number and preferred language configured in Django admin. Generate the next day's schedules, then preview the messages without creating them:
+
+    python manage.py send_daily_schedules --dry-run
+
+Queue those messages in the outbox, or send them for a specific day:
+
+    python manage.py send_daily_schedules
+    python manage.py send_daily_schedules --date 2026-12-04
+
+`POST /api/messaging/inbound/` accepts the `LOG P1 6.5 42 3.2` format and records the inbound message and pump log. Public webhook requests must pass Twilio signature verification; set `MESSAGING_WEBHOOK_URL` to the exact external HTTPS callback URL when running behind a proxy. `MESSAGING_BACKEND=twilio` enables outbound Twilio SMS/WhatsApp using `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM`. Twilio remains off by default.
+
+Officials and admins can use the **Operator demo** page in the dashboard to submit a simulated SMS or WhatsApp log without contacting an external service. The simulator shows the saved pump log, generated confirmation, and recent outbox history. The API route is `POST /api/messaging/simulate/`; recent message records are available through `GET /api/messaging/outbox/`.
+
 ## Frontend dashboard
 
 The React/Vite dashboard in `frontend/` reads live districts, schemes, audit summaries, alerts, schedules, and water balances from Django. Official sign-in enables the protected audit and schedule actions. OpenStreetMap tiles require an internet connection.

@@ -115,3 +115,10 @@ WEATHER_API_CACHE_SECONDS = int(os.getenv("WEATHER_API_CACHE_SECONDS", "21600"))
 USE_CACHED_WEATHER_FALLBACK = os.getenv(
     "USE_CACHED_WEATHER_FALLBACK", "True"
 ).lower() in {"1", "true", "yes"}
+
+MESSAGING_BACKEND = os.getenv("MESSAGING_BACKEND", "console").lower()
+MESSAGING_CHANNEL = os.getenv("MESSAGING_CHANNEL", "sms").lower()
+MESSAGING_WEBHOOK_URL = os.getenv("MESSAGING_WEBHOOK_URL", "")
+TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
+TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")
+TWILIO_FROM = os.getenv("TWILIO_FROM", "")
