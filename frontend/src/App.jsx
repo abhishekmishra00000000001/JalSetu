@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, CircleHelp, Droplets, FileDown, Gauge, LayoutDashboard, LogIn, LogOut, MapPin, Menu, MessageSquareText, Search, Send, ShieldCheck, Smartphone, Waves, Zap } from "lucide-react";
+import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, CircleHelp, Droplets, FileDown, Gauge, LayoutDashboard, LogIn, LogOut, MapPin, Menu, MessageSquareText, Moon, Search, Send, ShieldCheck, Smartphone, Sun, Waves, Zap } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
+import "./theme.css";
 
 const navigation = [["Overview", LayoutDashboard], ["Schemes", MapPin], ["Schedules", CalendarDays], ["Alerts", ShieldCheck], ["Copilot", MessageSquareText], ["Operator demo", Smartphone]];
 const API = "/api";
@@ -112,6 +113,13 @@ function App() {
   const [simulatorResult, setSimulatorResult] = useState(null);
   const [chatSessionId, setChatSessionId] = useState(() => globalThis.crypto?.randomUUID?.() ?? `copilot-${Date.now()}`);
   const [copilotLanguage, setCopilotLanguage] = useState("auto");
+  const [theme, setTheme] = useState(() => {
+    try {
+      return window.localStorage.getItem("jalsetu-theme") === "dark" ? "dark" : "light";
+    } catch {
+      return "light";
+    }
+  });
   const [chatInput, setChatInput] = useState("");
   const [chatMessages, setChatMessages] = useState([]);
   const [chatBusy, setChatBusy] = useState(false);
@@ -164,6 +172,14 @@ function App() {
   }, [loadProtected]);
 
   useEffect(() => { loadBase(); }, [loadBase]);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem("jalsetu-theme", theme);
+    } catch {
+      // Keep the selected theme for this session when browser storage is unavailable.
+    }
+  }, [theme]);
   useEffect(() => { if (!toast) return undefined; const timer = window.setTimeout(() => setToast(""), 3500); return () => window.clearTimeout(timer); }, [toast]);
   useEffect(() => { if (!selectedScheme && schemes.length) setSelectedScheme(String(schemes[0].id)); }, [selectedScheme, schemes]);
 
@@ -330,9 +346,9 @@ function App() {
   const savings = summary?.estimated_savings_30d;
   const chartData = rows.filter((scheme) => scheme.efficiency !== null).map((scheme) => ({ name: scheme.name.length > 14 ? `${scheme.name.slice(0, 12)}…` : scheme.name, efficiency: scheme.efficiency }));
 
-  return <div className="app-shell">
+  return <div className="app-shell" data-theme={theme}>
     <aside className={`sidebar ${menuOpen ? "open" : ""}`}><div className="brand"><span className="brand-mark"><Droplets size={21} fill="currentColor"/></span><span className="brand-name">JAL<span>SETU</span></span><button className="close-menu" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Menu size={18}/></button></div><p className="nav-caption">IRRIGATION OPERATIONS</p><nav aria-label="Main navigation">{navigation.map(([name, Icon]) => <button key={name} className={`nav-link ${active === name ? "selected" : ""}`} onClick={() => { setActive(name); setMenuOpen(false); }}><Icon size={18}/><span>{name}</span>{name === "Alerts" && alerts.filter((item) => !item.resolved).length > 0 && <b>{alerts.filter((item) => !item.resolved).length}</b>}</button>)}</nav><div className="sidebar-bottom"><div className="advisory"><ShieldCheck size={17}/><div><strong>Advisory mode</strong><small>Operators make final decisions.</small></div></div><button className="nav-link settings" onClick={user ? signOut : () => setShowLogin(true)}>{user ? <LogOut size={18}/> : <LogIn size={18}/>}<span>{user ? "Sign out" : "Official sign in"}</span></button><div className="profile"><span className="avatar">{user ? user.username.slice(0, 2).toUpperCase() : "JS"}</span><div><strong>{user?.username ?? "Guest viewer"}</strong><small>{user ? (canManage ? "Official operations" : "Signed in") : "Public scheme directory"}</small></div>{user && <button className="icon-button" onClick={signOut} aria-label="Sign out"><LogOut size={14}/></button>}</div></div></aside>
-    <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumbs"><span>Operations</span><i>/</i><strong>{active}</strong></div><div className="top-actions"><span className="date"><CalendarDays size={15}/>{date}</span><button className="search-button" aria-label="Refresh data" title="Refresh data" onClick={loadBase}><Activity size={17}/></button><button className="top-avatar" onClick={() => user ? signOut() : setShowLogin(true)} title={user ? "Sign out" : "Sign in"}>{user ? user.username.slice(0, 2).toUpperCase() : "JS"}</button></div></header>
+    <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumbs"><span>Operations</span><i>/</i><strong>{active}</strong></div><div className="top-actions"><span className="date"><CalendarDays size={15}/>{date}</span><button className="theme-toggle" onClick={() => setTheme((current) => current === "light" ? "dark" : "light")} aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"} title={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}>{theme === "light" ? <Moon size={16}/> : <Sun size={16}/>}</button><button className="search-button" aria-label="Refresh data" title="Refresh data" onClick={loadBase}><Activity size={17}/></button><button className="top-avatar" onClick={() => user ? signOut() : setShowLogin(true)} title={user ? "Sign out" : "Sign in"}>{user ? user.username.slice(0, 2).toUpperCase() : "JS"}</button></div></header>
       <div className="content"><section className="page-head"><div><span className="eyebrow">ODISHA LIFT IRRIGATION</span><h1>{active === "Overview" ? `Welcome${user ? `, ${user.username}` : " to JalSetu"}` : title[active]}</h1><p>{active === "Overview" ? "Live scheme records and the latest audit results from your district." : copy[active]}</p></div><div className="head-actions"><label className="district-filter"><MapPin size={15}/><select value={district} onChange={(event) => setDistrict(event.target.value)} aria-label="Filter by district"><option value="all">All districts</option>{districts.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}</select><ChevronDown size={13}/></label><button className="primary-button" onClick={exportNotice}><FileDown size={15}/>Export CSV</button></div></section>
         {error && <div className="error-banner"><AlertTriangle size={16}/><span>{error}</span><button onClick={loadBase}>Retry</button></div>}
         {loading ? <section className="placeholder card"><span><Waves size={24}/></span><h2>Loading JalSetu data</h2><p>Connecting to the Django API…</p></section> : active === "Overview" ? <>
