@@ -47,3 +47,13 @@ Copy .env.example to .env. Never commit .env or real credentials. DATABASE_URL i
 ## Demo data and limitations
 
 Phase 1 will add reproducible synthetic district, scheme, pump, crop, tariff, and pump-log data. Pumped volume will be estimated from run hours multiplied by rated discharge. Schedules will be advisory; operators make final decisions.
+## Frontend dashboard
+
+The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.
+
+From the repository root, start the frontend with:
+
+    cd frontend
+    npm install
+    npm run dev
+
