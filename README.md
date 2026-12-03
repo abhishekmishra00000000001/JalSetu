@@ -4,7 +4,7 @@ A software-only MVP for planning pump schedules and auditing estimated water use
 
 ## Current status
 
-The repository contains the Django project foundation, Phase 1 data models, and repeatable synthetic demo-data generation.
+The repository includes the Django data model and APIs, weather ingestion, cost-aware schedule optimization, water audits and alerts, role-based access, and a React operations dashboard.
 
 ## Windows setup (PowerShell)
 
@@ -55,13 +55,73 @@ The command creates three demo districts, nine demo schemes, pumps, paddy crop s
     python scripts/generate_dummy_data.py --end-date 2026-10-15
 
 The command only replaces pump logs for its demo pumps inside the generated 90-day period. Pumped volume is estimated from run hours multiplied by rated discharge. Schedules are advisory; operators make final decisions.
+
+## Weather ingestion
+
+Fetch seven days of weather for all schemes (or pass `--scheme-id` to select one):
+
+    python manage.py fetch_weather
+
+Historical daily weather comes from NASA POWER, with reference ET0 from Open-Meteo's archive endpoint. If POWER has not published a recent daily value yet, the command uses Open-Meteo's historical archive. Current and forecast days come from Open-Meteo. Responses are cached and transient failures are retried. If providers are unavailable, the command uses the bundled synthetic sample data unless `--no-fallback` is supplied. Configure timeout, retries, cache lifetime, and fallback behavior with the `WEATHER_API_*` and `USE_CACHED_WEATHER_FALLBACK` variables in `.env`.
+
+Data sources: [Open-Meteo forecast and historical APIs](https://open-meteo.com/en/docs) and [NASA POWER Daily API](https://power.larc.nasa.gov/docs/services/api/temporal/daily/).
+
+For a date range or a specific provider:
+
+    python manage.py fetch_weather --start-date 2026-06-01 --end-date 2026-06-07
+    python manage.py fetch_weather --start-date 2026-05-01 --end-date 2026-05-07 --provider nasa-power
+
+NDVI is optional and currently has a no-network `SentinelNDVIStub` interface. Weather ingestion does not depend on satellite data.
+
+## Pump schedule generation
+
+Generate a seven-day cost-aware schedule for all schemes, or select one scheme:
+
+    python manage.py generate_schedules
+    python manage.py generate_schedules --scheme-id 1 --days 7
+
+The PuLP optimizer uses active crop seasons, forecast weather, pump discharge and power ratings, configured operating hours, and the applicable tariff. It limits each pump's daily run time and skips runs when forecast rain meets the configured heavy-rain threshold. When installed pump capacity cannot fully meet crop demand, it schedules the maximum available volume and reports the unmet amount. The command stores proposed `Schedule` rows and reports estimated cost and savings against a fixed peak-first baseline that ignores rainfall.
+
+Schedule API routes:
+
+- `GET /api/schemes/{id}/schedule/?from=YYYY-MM-DD&to=YYYY-MM-DD`
+- `POST /api/schemes/{id}/schedule/generate/` with `{"start_date":"YYYY-MM-DD","days":7}`
+
+Schedule generation requires an authenticated official or administrator. Its response includes optimized cost, baseline cost, percent savings, and unmet water volume. Configure the operating window, per-pump daily run limit, and heavy-rain threshold with `SCHEDULER_*` variables in `.env`. Scheduling is advisory; the API does not send instructions to operators.
+
+## Water audit
+
+Calculate balances and evaluate alerts for the previous seven days:
+
+    python manage.py run_audit
+    python manage.py run_audit --scheme-id 1 --start-date 2026-06-01 --end-date 2026-06-07
+
+The audit estimates pumped volume from pump-log run hours and rated discharge, then compares it with crop demand and effective rain. It checks for possible leakage or overdraw, repeated tail-end deficits, missing logs, and pump energy per run-hour outside configured rated-power bounds. Open alerts are refreshed on repeat runs instead of duplicated. Thresholds are set with `AUDIT_*` variables in `.env`.
+
+Pump anomalies use explicit rated-power sanity checks in this MVP. A statistical IsolationForest detector is deferred until enough per-pump history is available to train it reliably.
+
+## API and roles
+
+Create the default API role groups once, then add users through Django admin:
+
+    python manage.py setup_roles
+
+Use the `official` group for schedule generation, balance and alert views, alert resolution, and dashboard summary access. Add an `operator` user to the `operator` group and create an OperatorAssignment for each scheme they may report on. Operators can view and submit pump logs only for their assigned schemes; staff and superusers have administrator access.
+
+Available data routes include `GET /api/districts/`, `GET /api/schemes/`, `GET /api/schemes/{id}/`, `GET /api/schemes/{id}/water-balance/?period=week`, `GET /api/alerts/?district=&severity=&resolved=`, `POST /api/alerts/{id}/resolve/`, `POST /api/pump-logs/`, and `GET /api/dashboard/summary/`.
+
+The browser dashboard signs in through a CSRF-protected Django session. Create an account with `python manage.py createsuperuser` or Django admin, then use `python manage.py setup_roles` and assign the `official` or `admin` group to grant dashboard audit and schedule permissions.
 ## Frontend dashboard
 
-The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.
+The React/Vite dashboard in `frontend/` reads live districts, schemes, audit summaries, alerts, schedules, and water balances from Django. Official sign-in enables the protected audit and schedule actions. OpenStreetMap tiles require an internet connection.
 
-From the repository root, start the frontend with:
+Keep Django running in one terminal, then start the frontend in another:
+
+    python manage.py runserver
 
     cd frontend
     npm install
     npm run dev
+
+Vite proxies `/api` requests to `http://127.0.0.1:8000` during local development. Open the URL printed by Vite (usually `http://localhost:5173`).
 

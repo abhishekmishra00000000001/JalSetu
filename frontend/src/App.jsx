@@ -1,64 +1,243 @@
-import { useMemo, useState } from "react";
-import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, CircleHelp, Droplets, FileDown, Gauge, LayoutDashboard, MapPin, Menu, MessageSquareText, Search, Settings2, ShieldCheck, Waves, Zap } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, AlertTriangle, ArrowDownRight, ArrowUpRight, CalendarDays, Check, ChevronDown, CircleHelp, Droplets, FileDown, Gauge, LayoutDashboard, LogIn, LogOut, MapPin, Menu, Search, ShieldCheck, Waves, Zap } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { CircleMarker, MapContainer, Popup, TileLayer } from "react-leaflet";
 import "leaflet/dist/leaflet.css";
 import "./App.css";
 
-const districts = ["All districts", "Kalahandi", "Bargarh", "Ganjam"];
-const schemes = [
-  {id:"KAL-01",name:"Mukhiguda Lift",district:"Kalahandi",lat:19.706,lon:83.172,efficiency:82,state:"healthy",pumps:4,saved:12.4},
-  {id:"KAL-02",name:"Karlapat East",district:"Kalahandi",lat:19.766,lon:83.304,efficiency:39,state:"critical",pumps:3,saved:4.2},
-  {id:"KAL-03",name:"Junagarh North",district:"Kalahandi",lat:19.859,lon:82.932,efficiency:67,state:"watch",pumps:2,saved:8.1},
-  {id:"BAR-01",name:"Attabira Lift",district:"Bargarh",lat:21.344,lon:83.612,efficiency:74,state:"healthy",pumps:3,saved:10.8},
-  {id:"BAR-02",name:"Padampur Main",district:"Bargarh",lat:20.999,lon:83.066,efficiency:52,state:"watch",pumps:2,saved:5.6},
-  {id:"BAR-03",name:"Bheden Canal",district:"Bargarh",lat:21.194,lon:83.824,efficiency:88,state:"healthy",pumps:4,saved:14.1},
-  {id:"GAN-01",name:"Surada Lift",district:"Ganjam",lat:19.759,lon:84.431,efficiency:61,state:"watch",pumps:2,saved:7.3},
-  {id:"GAN-02",name:"Rushikulya West",district:"Ganjam",lat:19.526,lon:84.884,efficiency:79,state:"healthy",pumps:3,saved:11.7},
-];
-const waterData=[{day:"Mon",need:920,pumped:840},{day:"Tue",need:880,pumped:910},{day:"Wed",need:950,pumped:790},{day:"Thu",need:790,pumped:760},{day:"Fri",need:860,pumped:920},{day:"Sat",need:740,pumped:700},{day:"Sun",need:800,pumped:830}];
-const alerts=[
-  {kind:"critical",title:"Possible over-pumping",detail:"Karlapat East · Pump P2",time:"18 min ago",district:"Kalahandi"},
-  {kind:"warning",title:"Operator log missing",detail:"Padampur Main · 2 days",time:"1 hr ago",district:"Bargarh"},
-  {kind:"info",title:"Energy use above rated",detail:"Surada Lift · Pump P1",time:"3 hrs ago",district:"Ganjam"},
-];
-const navigation=[["Overview",LayoutDashboard],["Schemes",MapPin],["Schedules",CalendarDays],["Alerts",ShieldCheck],["Copilot",MessageSquareText]];
+const navigation = [["Overview", LayoutDashboard], ["Schemes", MapPin], ["Schedules", CalendarDays], ["Alerts", ShieldCheck]];
+const API = "/api";
 
-function Metric({icon:Icon,label,value,change,tone,down}) {
-  return <article className="metric card"><div className="metric-label"><span className={"metric-icon "+tone}><Icon size={17}/></span>{label}<CircleHelp className="help-icon" size={14}/></div><strong className="metric-value">{value}</strong><div className="metric-change"><span className={down?"change-warn":""}>{down?<ArrowDownRight size={14}/>:<ArrowUpRight size={14} />}{change}</span><small>vs last 7 days</small></div></article>;
+function readCookie(name) {
+  return document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(`${name}=`))?.slice(name.length + 1) ?? "";
 }
-function SchemeMap({rows}) {
-  return <div className="map-wrap"><MapContainer center={[20.25,83.7]} zoom={7} scrollWheelZoom={false} zoomControl={false}><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{rows.map((s)=>{const color=s.state==="critical"?"#ce6955":s.state==="watch"?"#d29b37":"#438b71";return <CircleMarker key={s.id} center={[s.lat,s.lon]} radius={8} pathOptions={{color,fillColor:color,fillOpacity:.9,weight:2}}><Popup><b>{s.name}</b><br/>{s.district} · {s.efficiency}% efficiency</Popup></CircleMarker>;})}</MapContainer><div className="map-legend"><span><i className="healthy"/>Healthy</span><span><i className="watch"/>Monitor</span><span><i className="critical"/>Action needed</span></div><span className="map-caption">Sample locations</span></div>;
+
+async function api(path, options = {}) {
+  const headers = new Headers(options.headers ?? {});
+  if (options.body && !(options.body instanceof FormData)) headers.set("Content-Type", "application/json");
+  const method = (options.method ?? "GET").toUpperCase();
+  if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
+    if (!readCookie("csrftoken")) await fetch(`${API}/auth/csrf/`, { credentials: "include" });
+    headers.set("X-CSRFToken", decodeURIComponent(readCookie("csrftoken")));
+  }
+  const response = await fetch(`${API}${path}`, { ...options, method, headers, credentials: "include" });
+  const data = response.status === 204 ? null : await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = data?.detail ?? Object.values(data ?? {}).flat().join(" ") ?? `Request failed (${response.status})`;
+    const error = new Error(detail);
+    error.status = response.status;
+    throw error;
+  }
+  return data;
 }
-function AlertItem({alert}) {
-  const Icon=alert.kind==="critical"?AlertTriangle:alert.kind==="warning"?Activity:Zap;
-  return <div className="alert-row"><span className={"alert-icon "+alert.kind}><Icon size={15}/></span><div className="alert-copy"><strong>{alert.title}</strong><small>{alert.detail}</small></div><time>{alert.time}</time></div>;
+
+function formatNumber(value, digits = 0) {
+  if (value === null || value === undefined || value === "") return "—";
+  return new Intl.NumberFormat("en-IN", { maximumFractionDigits: digits }).format(Number(value));
 }
+
+function localDateKey() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
+}
+
+function Metric({ icon: Icon, label, value, change, tone, down }) {
+  return <article className="metric card"><div className="metric-label"><span className={`metric-icon ${tone}`}><Icon size={17}/></span>{label}<CircleHelp className="help-icon" size={14}/></div><strong className="metric-value">{value}</strong><div className="metric-change"><span className={down ? "change-warn" : ""}>{down ? <ArrowDownRight size={14}/> : <ArrowUpRight size={14}/ >}{change}</span><small>{label === "Active schemes" ? "in selected district" : "latest available data"}</small></div></article>;
+}
+
+function SchemeMap({ rows }) {
+  return <div className="map-wrap"><MapContainer center={[20.25, 83.7]} zoom={7} scrollWheelZoom={false} zoomControl={false}><TileLayer attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"/>{rows.filter((s) => s.latitude && s.longitude).map((s) => { const state = s.state ?? "unknown"; const color = state === "critical" ? "#ce6955" : state === "watch" ? "#d29b37" : "#438b71"; return <CircleMarker key={s.id} center={[Number(s.latitude), Number(s.longitude)]} radius={8} pathOptions={{ color, fillColor: color, fillOpacity: .9, weight: 2 }}><Popup><b>{s.name}</b><br/>{s.district_name} · {s.efficiency === null ? "No audit yet" : `${s.efficiency}% efficiency`}</Popup></CircleMarker>; })}</MapContainer><div className="map-legend"><span><i className="healthy"/>Healthy</span><span><i className="watch"/>Monitor</span><span><i className="critical"/>Action needed</span></div><span className="map-caption">Live scheme locations</span></div>;
+}
+
+function Status({ state }) {
+  if (!state) return <span className="status unknown"><i/>Not audited</span>;
+  return <span className={`status ${state}`}><i/>{state === "healthy" ? "Healthy" : state === "watch" ? "Monitor" : "Action needed"}</span>;
+}
+
+function AlertItem({ alert, onResolve, busy }) {
+  const kind = alert.severity === "critical" ? "critical" : alert.severity === "warning" ? "warning" : "info";
+  const Icon = kind === "critical" ? AlertTriangle : kind === "warning" ? Activity : Zap;
+  const timestamp = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(alert.created_at));
+  return <div className="alert-row"><span className={`alert-icon ${kind}`}><Icon size={15}/></span><div className="alert-copy"><strong>{alert.type.replaceAll("_", " ")} · {alert.scheme_name ?? "General"}</strong><small>{alert.message}{alert.pump_name ? ` · ${alert.pump_name}` : ""}</small><small className="alert-action">Suggested: {alert.suggested_action}</small></div><time>{timestamp}</time>{!alert.resolved && onResolve && <button className="small-button" disabled={busy} onClick={() => onResolve(alert.id)}>Resolve</button>}</div>;
+}
+
+function LoginDialog({ onClose, onLogin, busy, error }) {
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  return <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="login-dialog card" role="dialog" aria-modal="true" aria-labelledby="login-title"><button className="modal-close" onClick={onClose} aria-label="Close sign in">×</button><span className="login-mark"><Droplets size={20}/></span><h2 id="login-title">Sign in to operations</h2><p>Use your JalSetu official or admin account to view audit data and manage schedules and alerts.</p><form onSubmit={(event) => { event.preventDefault(); onLogin(username, password); }}><label>Username<input autoFocus autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} required/></label><label>Password<input type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} required/></label>{error && <div className="inline-error">{error}</div>}<button className="primary-button login-submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button></form></section></div>;
+}
+
 function App() {
-  const [district,setDistrict]=useState("All districts");
-  const [active,setActive]=useState("Overview");
-  const [menuOpen,setMenuOpen]=useState(false);
-  const [toast,setToast]=useState("");
-  const rows=useMemo(()=>district==="All districts"?schemes:schemes.filter((s)=>s.district===district),[district]);
-  const visibleAlerts=district==="All districts"?alerts:alerts.filter((a)=>a.district===district);
-  const efficiency=Math.round(rows.reduce((sum,s)=>sum+s.efficiency,0)/rows.length);
-  const saved=rows.reduce((sum,s)=>sum+s.saved,0).toFixed(1);
-  const date=new Intl.DateTimeFormat("en-IN",{weekday:"long",day:"numeric",month:"long",timeZone:"Asia/Kolkata"}).format(new Date());
-  function exportNotice(){setToast("Report export will be connected after the API is ready.");window.setTimeout(()=>setToast(""),3000);}
-  const titles={Schemes:"Scheme directory",Schedules:"Pump schedules",Alerts:"Alert center",Copilot:"Water audit copilot"};
-  const copy={Schemes:"Review scheme performance and open a scheme profile.",Schedules:"Daily schedules will appear when the scheduler API is connected.",Alerts:"Review, filter, and resolve water and pump alerts.",Copilot:"Ask questions about scheme performance when the copilot API is connected."};
+  const [district, setDistrict] = useState("all");
+  const [active, setActive] = useState("Overview");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [toast, setToast] = useState("");
+  const [districts, setDistricts] = useState([]);
+  const [schemes, setSchemes] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [alerts, setAlerts] = useState([]);
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [showLogin, setShowLogin] = useState(false);
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [alertFilter, setAlertFilter] = useState("open");
+  const [busyAlert, setBusyAlert] = useState(null);
+  const [selectedScheme, setSelectedScheme] = useState("");
+  const [startDate, setStartDate] = useState(localDateKey);
+  const [scheduleDays, setScheduleDays] = useState(7);
+  const [schedules, setSchedules] = useState([]);
+  const [scheduleResult, setScheduleResult] = useState(null);
+  const [scheduleBusy, setScheduleBusy] = useState(false);
+  const [waterBalance, setWaterBalance] = useState(null);
+  const [balanceBusy, setBalanceBusy] = useState(false);
+  const [schemeSearch, setSchemeSearch] = useState("");
+  const canManage = Boolean(user && (user.is_staff || user.roles?.some((role) => ["official", "admin"].includes(role))));
+
+  const performance = useMemo(() => new Map((summary?.scheme_performance ?? []).map((item) => [item.scheme_id, item])), [summary]);
+  const rows = useMemo(() => schemes.filter((scheme) => district === "all" || String(scheme.district) === district).map((scheme) => {
+    const info = performance.get(scheme.id);
+    const efficiency = info ? Number(info.efficiency_pct) : null;
+    return { ...scheme, efficiency, loss: info ? Number(info.loss_estimate_m3) : null, state: efficiency === null ? null : efficiency < 45 ? "critical" : efficiency < 70 ? "watch" : "healthy" };
+  }), [schemes, district, performance]);
+  const visibleAlerts = useMemo(() => alerts.filter((item) => {
+    const districtMatches = district === "all" || String(schemes.find((scheme) => scheme.id === item.scheme)?.district) === district;
+    return districtMatches && (alertFilter === "all" || (alertFilter === "open" ? !item.resolved : item.resolved));
+  }), [alerts, alertFilter, district, schemes]);
+  const [today] = useState(() => new Date());
+  const date = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(today);
+
+  const loadProtected = useCallback(async () => {
+    const [nextSummary, nextAlerts] = await Promise.all([
+      api("/dashboard/summary/"),
+      api("/alerts/"),
+    ]);
+    setSummary(nextSummary);
+    setAlerts(nextAlerts);
+  }, []);
+
+  const loadBase = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const [districtList, schemeList, session] = await Promise.all([
+        api("/districts/"), api("/schemes/"), api("/auth/session/"),
+      ]);
+      setDistricts(districtList);
+      setSchemes(schemeList);
+      setUser(session.is_authenticated ? session : null);
+      if (session.is_authenticated) await loadProtected();
+      else { setSummary(null); setAlerts([]); }
+    } catch (requestError) {
+      setError(requestError.message || "Could not load the dashboard. Start the Django server and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [loadProtected]);
+
+  useEffect(() => { loadBase(); }, [loadBase]);
+  useEffect(() => { if (!toast) return undefined; const timer = window.setTimeout(() => setToast(""), 3500); return () => window.clearTimeout(timer); }, [toast]);
+  useEffect(() => { if (!selectedScheme && schemes.length) setSelectedScheme(String(schemes[0].id)); }, [selectedScheme, schemes]);
+
+  const schemeQuery = useMemo(() => {
+    const start = new Date(`${startDate}T00:00:00`);
+    start.setDate(start.getDate() + Number(scheduleDays) - 1);
+    return `from=${encodeURIComponent(startDate)}&to=${encodeURIComponent(start.toISOString().slice(0, 10))}`;
+  }, [startDate, scheduleDays]);
+
+  const loadSchedules = useCallback(async () => {
+    if (!selectedScheme) return;
+    try {
+      const items = await api(`/schemes/${selectedScheme}/schedule/?${schemeQuery}`);
+      setSchedules(items);
+      setError("");
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }, [selectedScheme, schemeQuery]);
+
+  useEffect(() => { if (active === "Schedules") loadSchedules(); }, [active, loadSchedules]);
+
+  const loadBalance = async (schemeId) => {
+    setBalanceBusy(true);
+    setWaterBalance(null);
+    try { setWaterBalance(await api(`/schemes/${schemeId}/water-balance/?period=month`)); }
+    catch (requestError) { setToast(requestError.status === 403 ? "Sign in as an official to view water balances." : requestError.message); }
+    finally { setBalanceBusy(false); }
+  };
+
+  const signIn = async (username, password) => {
+    setLoginBusy(true); setLoginError("");
+    try {
+      const session = await api("/auth/session/", { method: "POST", body: JSON.stringify({ username, password }) });
+      setUser(session); setShowLogin(false); await loadProtected();
+      setToast(`Signed in as ${session.username}`);
+    } catch (requestError) { setLoginError(requestError.message); }
+    finally { setLoginBusy(false); }
+  };
+
+  const signOut = async () => {
+    try { await api("/auth/session/", { method: "POST", body: JSON.stringify({ action: "logout" }) }); }
+    finally { setUser(null); setSummary(null); setAlerts([]); setToast("Signed out"); }
+  };
+
+  const resolveAlert = async (id) => {
+    setBusyAlert(id);
+    try {
+      await api(`/alerts/${id}/resolve/`, { method: "POST", body: "{}" });
+      setAlerts((items) => items.map((item) => item.id === id ? { ...item, resolved: true } : item));
+      setToast("Alert marked resolved");
+    } catch (requestError) { setToast(requestError.message); }
+    finally { setBusyAlert(null); }
+  };
+
+  const generateSchedule = async () => {
+    if (!selectedScheme) return;
+    setScheduleBusy(true); setScheduleResult(null);
+    try {
+      const result = await api(`/schemes/${selectedScheme}/schedule/generate/`, { method: "POST", body: JSON.stringify({ start_date: startDate, days: Number(scheduleDays) }) });
+      setScheduleResult(result); setSchedules(result.schedules); setToast("Schedule generated and saved");
+    } catch (requestError) { setToast(requestError.message); }
+    finally { setScheduleBusy(false); }
+  };
+
+  const exportNotice = () => {
+    if (!rows.length) { setToast("There is no scheme data to export."); return; }
+    const fields = ["name", "district_name", "pump_count", "efficiency", "loss"];
+    const csv = [fields.join(","), ...rows.map((item) => fields.map((key) => `"${String(item[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "jalsetu-schemes.csv"; link.click(); URL.revokeObjectURL(url);
+  };
+
+  const title = { Schemes: "Scheme directory", Schedules: "Pump schedules", Alerts: "Alert center" };
+  const copy = { Schemes: "Browse live scheme locations, pump counts, and the latest audit efficiency.", Schedules: "Review saved pump plans or generate a cost-aware schedule for a scheme.", Alerts: "Review audit findings and mark resolved items after follow-up." };
+  const efficiency = summary?.average_efficiency_pct;
+  const savings = summary?.estimated_savings_30d;
+  const chartData = rows.filter((scheme) => scheme.efficiency !== null).map((scheme) => ({ name: scheme.name.length > 14 ? `${scheme.name.slice(0, 12)}…` : scheme.name, efficiency: scheme.efficiency }));
+
   return <div className="app-shell">
-    <aside className={"sidebar "+(menuOpen?"open":"")}><div className="brand"><span className="brand-mark"><Droplets size={21} fill="currentColor"/></span><span className="brand-name">PUMP<span>COPILOT</span></span><button className="close-menu" onClick={()=>setMenuOpen(false)} aria-label="Close menu"><Menu size={18}/></button></div><p className="nav-caption">IRRIGATION OPERATIONS</p><nav aria-label="Main navigation">{navigation.map(([name,Icon])=><button key={name} className={"nav-link "+(active===name?"selected":"")} onClick={()=>{setActive(name);setMenuOpen(false);}}><Icon size={18}/><span>{name}</span>{name==="Alerts"&&<b>3</b>}</button>)}</nav><div className="sidebar-bottom"><div className="advisory"><ShieldCheck size={17}/><div><strong>Advisory mode</strong><small>Operators make final decisions.</small></div></div><button className="nav-link settings"><Settings2 size={18}/>Settings</button><div className="profile"><span className="avatar">AO</span><div><strong>Admin Officer</strong><small>District operations</small></div><ChevronDown size={14}/></div></div></aside>
-    <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={()=>setMenuOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumbs"><span>Operations</span><i>/</i><strong>{active}</strong></div><div className="top-actions"><span className="date"><CalendarDays size={15}/>{date}</span><button className="search-button" aria-label="Search"><Search size={17}/></button><span className="top-avatar">AO</span></div></header>
-      <div className="content"><section className="page-head"><div><span className="eyebrow">ODISHA LIFT IRRIGATION</span><h1>{active==="Overview"?"Good morning, Officer":titles[active]}</h1><p>{active==="Overview"?"Here’s the latest across your irrigation schemes.":copy[active]}</p></div><div className="head-actions"><label className="district-filter"><MapPin size={15}/><select value={district} onChange={(e)=>setDistrict(e.target.value)} aria-label="Filter by district">{districts.map((d)=><option key={d}>{d}</option>)}</select><ChevronDown size={13}/></label><button className="primary-button" onClick={exportNotice}><FileDown size={15}/>Export report</button></div></section>
-      {active==="Overview"?<>
-        <section className="metrics"><Metric icon={MapPin} label="Active schemes" value={String(rows.length).padStart(2,"0")} change="+2" tone="mint"/><Metric icon={Zap} label="Energy saved" value={saved+" MWh"} change="14.8%" tone="amber"/><Metric icon={Gauge} label="Water efficiency" value={efficiency+"%"} change="+3.2%" tone="sky"/><Metric icon={AlertTriangle} label="Open alerts" value={String(visibleAlerts.length).padStart(2,"0")} change="1 new" tone="rose" down/></section>
-        <section className="dashboard-grid top-grid"><article className="card panel"><div className="panel-head"><div><h2>Water balance</h2><p>Estimated pumped volume vs. crop need</p></div><button className="period">Last 7 days <ChevronDown size={13}/></button></div><div className="chart-legend"><span><i className="need-dot"/>Crop need</span><span><i className="pumped-dot"/>Pumped estimate</span><small>m³ / day</small></div><div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={waterData} margin={{top:8,right:8,left:-20,bottom:0}}><defs><linearGradient id="needFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#60a88d" stopOpacity={.2}/><stop offset="100%" stopColor="#60a88d" stopOpacity={0}/></linearGradient><linearGradient id="pumpedFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#e1a544" stopOpacity={.18}/><stop offset="100%" stopColor="#e1a544" stopOpacity={0}/></linearGradient></defs><CartesianGrid vertical={false} stroke="#e9efeb" strokeDasharray="3 4"/><XAxis dataKey="day" axisLine={false} tickLine={false} tick={{fill:"#89978f",fontSize:11}} dy={8}/><YAxis axisLine={false} tickLine={false} tick={{fill:"#89978f",fontSize:10}}/><Tooltip contentStyle={{border:"1px solid #e3eae6",borderRadius:10,fontSize:11}} formatter={(v,name)=>[v+" m³",name==="need"?"Crop need":"Pumped estimate"]}/><Area type="monotone" dataKey="need" stroke="#4c9a80" strokeWidth={2.3} fill="url(#needFill)"/><Area type="monotone" dataKey="pumped" stroke="#dfa23c" strokeWidth={2.3} fill="url(#pumpedFill)"/></AreaChart></ResponsiveContainer></div></article>
-          <article className="card panel map-panel"><div className="panel-head"><div><h2>Scheme locations</h2><p>{rows.length} schemes across Odisha</p></div><button className="more-button" aria-label="Map options"><Menu size={17}/></button></div><SchemeMap rows={rows}/></article></section>
-        <section className="dashboard-grid bottom-grid"><article className="card panel"><div className="panel-head"><div><h2>Scheme performance</h2><p>Water efficiency by scheme</p></div><button className="text-link" onClick={()=>setActive("Schemes")}>View all <ArrowUpRight size={13}/></button></div><div className="table-scroll"><table><thead><tr><th>SCHEME</th><th>DISTRICT</th><th>PUMPS</th><th>EFFICIENCY</th><th>STATUS</th></tr></thead><tbody>{[...rows].sort((a,b)=>a.efficiency-b.efficiency).slice(0,5).map((s)=><tr key={s.id}><td><strong className="scheme-name">{s.name}<small>{s.id}</small></strong></td><td>{s.district}</td><td>{s.pumps} pumps</td><td><div className="efficiency"><span><i className={s.state} style={{width:s.efficiency+"%"}}/></span><b>{s.efficiency}%</b></div></td><td><span className={"status "+s.state}><i/>{s.state==="healthy"?"Healthy":s.state==="watch"?"Monitor":"Action needed"}</span></td></tr>)}</tbody></table></div></article><article className="card panel alerts-panel"><div className="panel-head"><div><h2>Needs attention <span className="count">{visibleAlerts.length}</span></h2><p>Recent alerts requiring review</p></div><button className="text-link" onClick={()=>setActive("Alerts")}>View all <ArrowUpRight size={13}/></button></div><div className="alert-list">{visibleAlerts.length?visibleAlerts.map((a)=><AlertItem key={a.title} alert={a}/>):<p className="no-alerts"><Check size={16}/>No open alerts for this district</p>}</div><div className="updated"><i/>Updated just now</div></article></section>
-        <p className="sample-note"><i/>Demo view uses synthetic data. Pumped volume is estimated from run hours and rated discharge.</p>
-      </>:<section className="placeholder card"><span><Waves size={24}/></span><h2>{titles[active]}</h2><p>{copy[active]}</p><small>UI scaffold · API connection pending</small></section>}</div>
-    </main>{menuOpen&&<button className="scrim" onClick={()=>setMenuOpen(false)} aria-label="Close navigation"/>}{toast&&<div className="toast"><Check size={15}/>{toast}</div>}
+    <aside className={`sidebar ${menuOpen ? "open" : ""}`}><div className="brand"><span className="brand-mark"><Droplets size={21} fill="currentColor"/></span><span className="brand-name">JAL<span>SETU</span></span><button className="close-menu" onClick={() => setMenuOpen(false)} aria-label="Close menu"><Menu size={18}/></button></div><p className="nav-caption">IRRIGATION OPERATIONS</p><nav aria-label="Main navigation">{navigation.map(([name, Icon]) => <button key={name} className={`nav-link ${active === name ? "selected" : ""}`} onClick={() => { setActive(name); setMenuOpen(false); }}><Icon size={18}/><span>{name}</span>{name === "Alerts" && alerts.filter((item) => !item.resolved).length > 0 && <b>{alerts.filter((item) => !item.resolved).length}</b>}</button>)}</nav><div className="sidebar-bottom"><div className="advisory"><ShieldCheck size={17}/><div><strong>Advisory mode</strong><small>Operators make final decisions.</small></div></div><button className="nav-link settings" onClick={user ? signOut : () => setShowLogin(true)}>{user ? <LogOut size={18}/> : <LogIn size={18}/>}<span>{user ? "Sign out" : "Official sign in"}</span></button><div className="profile"><span className="avatar">{user ? user.username.slice(0, 2).toUpperCase() : "JS"}</span><div><strong>{user?.username ?? "Guest viewer"}</strong><small>{user ? (canManage ? "Official operations" : "Signed in") : "Public scheme directory"}</small></div>{user && <button className="icon-button" onClick={signOut} aria-label="Sign out"><LogOut size={14}/></button>}</div></div></aside>
+    <main className="main-area"><header className="topbar"><button className="mobile-menu" onClick={() => setMenuOpen(true)} aria-label="Open menu"><Menu size={20}/></button><div className="breadcrumbs"><span>Operations</span><i>/</i><strong>{active}</strong></div><div className="top-actions"><span className="date"><CalendarDays size={15}/>{date}</span><button className="search-button" aria-label="Refresh data" title="Refresh data" onClick={loadBase}><Activity size={17}/></button><button className="top-avatar" onClick={() => user ? signOut() : setShowLogin(true)} title={user ? "Sign out" : "Sign in"}>{user ? user.username.slice(0, 2).toUpperCase() : "JS"}</button></div></header>
+      <div className="content"><section className="page-head"><div><span className="eyebrow">ODISHA LIFT IRRIGATION</span><h1>{active === "Overview" ? `Welcome${user ? `, ${user.username}` : " to JalSetu"}` : title[active]}</h1><p>{active === "Overview" ? "Live scheme records and the latest audit results from your district." : copy[active]}</p></div><div className="head-actions"><label className="district-filter"><MapPin size={15}/><select value={district} onChange={(event) => setDistrict(event.target.value)} aria-label="Filter by district"><option value="all">All districts</option>{districts.map((item) => <option key={item.id} value={String(item.id)}>{item.name}</option>)}</select><ChevronDown size={13}/></label><button className="primary-button" onClick={exportNotice}><FileDown size={15}/>Export CSV</button></div></section>
+        {error && <div className="error-banner"><AlertTriangle size={16}/><span>{error}</span><button onClick={loadBase}>Retry</button></div>}
+        {loading ? <section className="placeholder card"><span><Waves size={24}/></span><h2>Loading JalSetu data</h2><p>Connecting to the Django API…</p></section> : active === "Overview" ? <>
+          <section className="metrics"><Metric icon={MapPin} label="Active schemes" value={formatNumber(rows.length)} change={`${formatNumber(summary?.scheme_count ?? schemes.length)} total`} tone="mint"/><Metric icon={Zap} label="Estimated savings" value={savings === undefined ? "—" : `₹${formatNumber(savings)}`} change="last 30 days" tone="amber"/><Metric icon={Gauge} label="Water efficiency" value={efficiency === undefined ? "—" : `${formatNumber(efficiency, 1)}%`} change={summary ? "latest audits" : "sign in to view"} tone="sky"/><Metric icon={AlertTriangle} label="Open alerts" value={summary ? formatNumber(summary.open_alert_count) : "—"} change={summary ? "audit findings" : "sign in to view"} tone="rose" down/></section>
+          <section className="dashboard-grid top-grid"><article className="card panel"><div className="panel-head"><div><h2>Latest audited efficiency</h2><p>Most recent water balance recorded per scheme</p></div><span className="data-chip">{chartData.length} audited</span></div>{chartData.length ? <><div className="chart-legend"><span><i className="need-dot"/>Efficiency (%)</span><small>from stored audits</small></div><div className="chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={chartData} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}><defs><linearGradient id="efficiencyFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#60a88d" stopOpacity={.22}/><stop offset="100%" stopColor="#60a88d" stopOpacity={0}/></linearGradient></defs><CartesianGrid vertical={false} stroke="#e9efeb" strokeDasharray="3 4"/><XAxis dataKey="name" axisLine={false} tickLine={false} tick={{ fill: "#89978f", fontSize: 10 }} dy={8}/><YAxis domain={[0, 100]} axisLine={false} tickLine={false} tick={{ fill: "#89978f", fontSize: 10 }}/><Tooltip contentStyle={{ border: "1px solid #e3eae6", borderRadius: 10, fontSize: 11 }} formatter={(value) => [`${value}%`, "Efficiency"]}/><Area type="monotone" dataKey="efficiency" stroke="#4c9a80" strokeWidth={2.3} fill="url(#efficiencyFill)"/></AreaChart></ResponsiveContainer></div></> : <div className="empty-state"><Gauge size={20}/><p>{user ? "No water balance audits are recorded yet." : "Sign in as an official to see audit and efficiency data."}</p>{!user && <button className="text-link" onClick={() => setShowLogin(true)}>Official sign in <ArrowUpRight size={13}/></button>}</div>}</article>
+            <article className="card panel map-panel"><div className="panel-head"><div><h2>Scheme locations</h2><p>{rows.length} live schemes in view</p></div><button className="more-button" onClick={() => setActive("Schemes")} aria-label="Open scheme directory"><MapPin size={17}/></button></div><SchemeMap rows={rows}/></article></section>
+          <section className="dashboard-grid bottom-grid"><article className="card panel"><div className="panel-head"><div><h2>Scheme performance</h2><p>Live directory with latest audit status</p></div><button className="text-link" onClick={() => setActive("Schemes")}>View all <ArrowUpRight size={13}/></button></div><SchemeTable rows={[...rows].sort((a, b) => (a.efficiency ?? 101) - (b.efficiency ?? 101)).slice(0, 5)} onBalance={loadBalance}/></article><article className="card panel alerts-panel"><div className="panel-head"><div><h2>Needs attention <span className="count">{summary?.open_alert_count ?? "—"}</span></h2><p>Latest unresolved audit findings</p></div><button className="text-link" onClick={() => setActive("Alerts")}>View all <ArrowUpRight size={13}/></button></div>{summary ? <div className="alert-list">{visibleAlerts.slice(0, 4).map((item) => <AlertItem key={item.id} alert={item}/>)}{visibleAlerts.length === 0 && <p className="no-alerts"><Check size={16}/>No open alerts for this district</p>}</div> : <div className="empty-state compact"><ShieldCheck size={19}/><p>Sign in as an official to review audit alerts.</p><button className="text-link" onClick={() => setShowLogin(true)}>Sign in <ArrowUpRight size={13}/></button></div>}</article></section>
+          <p className="sample-note"><i/>Live scheme directory. Audit and alert data is shown after official sign in.</p>
+        </> : active === "Schemes" ? <section className="card panel"><div className="panel-head"><div><h2>Schemes ({rows.length})</h2><p>District, location, pump count, and latest water audit</p></div><label className="search-field"><Search size={15}/><input value={schemeSearch} onChange={(event) => setSchemeSearch(event.target.value)} placeholder="Search schemes"/></label></div><SchemeTable rows={rows.filter((item) => `${item.name} ${item.district_name}`.toLowerCase().includes(schemeSearch.toLowerCase()))} onBalance={loadBalance}/>{waterBalance && <WaterBalanceCard balance={waterBalance}/ >}{balanceBusy && <p className="loading-note">Loading water balance…</p>}</section> : active === "Schedules" ? <section className="card panel"><div className="panel-head"><div><h2>Schedule planner</h2><p>View the current plan or generate an optimized schedule</p></div><CalendarDays size={19} color="#548d75"/></div><div className="planner-controls"><label>Scheme<select value={selectedScheme} onChange={(event) => { setSelectedScheme(event.target.value); setScheduleResult(null); }}><option value="">Choose a scheme</option>{rows.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.district_name}</option>)}</select></label><label>Start date<input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)}/></label><label>Days<select value={scheduleDays} onChange={(event) => setScheduleDays(Number(event.target.value))}><option value={1}>1 day</option><option value={3}>3 days</option><option value={7}>7 days</option><option value={14}>14 days</option></select></label><button className="primary-button" disabled={!canManage || !selectedScheme || scheduleBusy} onClick={generateSchedule}>{scheduleBusy ? "Generating…" : "Generate schedule"}</button></div>{!canManage && <div className="info-banner"><ShieldCheck size={16}/>Sign in with an official or admin account to generate schedules. Existing schedules are visible without signing in.<button className="text-link" onClick={() => setShowLogin(true)}>Sign in</button></div>}{scheduleResult && <div className="result-banner"><Check size={16}/><span>Plan saved · ₹{formatNumber(scheduleResult.optimized_cost)} estimated cost · {formatNumber(scheduleResult.savings_pct, 1)}% savings · {formatNumber(scheduleResult.unmet_volume_m3, 1)} m³ unmet demand</span></div>}<div className="table-scroll"><table><thead><tr><th>DATE</th><th>PUMP</th><th>TIME</th><th>PLANNED VOLUME</th><th>EST. COST</th><th>STATUS</th></tr></thead><tbody>{schedules.map((item) => <tr key={item.id}><td>{item.date}</td><td>{item.pump_name}</td><td>{item.start_time.slice(0, 5)}–{item.end_time.slice(0, 5)}</td><td>{formatNumber(item.planned_volume_m3, 1)} m³</td><td>₹{formatNumber(item.planned_cost, 2)}</td><td><span className="status healthy">{item.status}</span></td></tr>)}</tbody></table>{!schedules.length && <div className="empty-state"><CalendarDays size={20}/><p>No saved schedule for this scheme and date range.</p></div>}</div></section> : <section className="card panel"><div className="panel-head"><div><h2>Audit alerts</h2><p>{visibleAlerts.length} items · {user ? "official review" : "sign in to view details"}</p></div><label className="district-filter"><select value={alertFilter} onChange={(event) => setAlertFilter(event.target.value)} aria-label="Filter alerts"><option value="open">Open alerts</option><option value="resolved">Resolved alerts</option><option value="all">All alerts</option></select><ChevronDown size={13}/></label></div>{user ? <div className="full-alert-list">{visibleAlerts.map((item) => <AlertItem key={item.id} alert={item} onResolve={canManage ? resolveAlert : null} busy={busyAlert === item.id}/>)}{!visibleAlerts.length && <div className="empty-state"><Check size={20}/><p>No alerts match this filter.</p></div>}</div> : <div className="empty-state"><ShieldCheck size={21}/><p>Alert records are available to signed-in officials and administrators.</p><button className="primary-button" onClick={() => setShowLogin(true)}><LogIn size={15}/>Official sign in</button></div>}</section>}
+      </div>
+    </main>{menuOpen && <button className="scrim" onClick={() => setMenuOpen(false)} aria-label="Close navigation"/>}{toast && <div className="toast"><Check size={15}/>{toast}</div>}{showLogin && <LoginDialog onClose={() => { setShowLogin(false); setLoginError(""); }} onLogin={signIn} busy={loginBusy} error={loginError}/>}
   </div>;
 }
+
+function SchemeTable({ rows, onBalance }) {
+  return <div className="table-scroll"><table><thead><tr><th>SCHEME</th><th>DISTRICT</th><th>PUMPS</th><th>EFFICIENCY</th><th>STATUS</th><th>AUDIT</th></tr></thead><tbody>{rows.map((scheme) => <tr key={scheme.id}><td><strong className="scheme-name">{scheme.name}<small>{scheme.source_type} source · {formatNumber(scheme.command_area_ha, 1)} ha</small></strong></td><td>{scheme.district_name}</td><td>{scheme.pump_count} pumps</td><td>{scheme.efficiency === null ? "—" : <div className="efficiency"><span><i className={scheme.state} style={{ width: `${scheme.efficiency}%` }}/></span><b>{formatNumber(scheme.efficiency)}%</b></div>}</td><td><Status state={scheme.state}/></td><td><button className="text-link" onClick={() => onBalance(scheme.id)}>Water balance</button></td></tr>)}</tbody></table>{!rows.length && <div className="empty-state"><MapPin size={20}/><p>No schemes match the current filter.</p></div>}</div>;
+}
+
+function WaterBalanceCard({ balance }) {
+  return <div className="water-balance-card"><div><span>Water balance · {balance.period_start} to {balance.period_end}</span><strong>{balance.scheme_name}</strong></div><div><small>Pumped</small><b>{formatNumber(balance.pumped_m3, 1)} m³</b></div><div><small>Crop need</small><b>{formatNumber(balance.crop_need_m3, 1)} m³</b></div><div><small>Efficiency</small><b>{formatNumber(balance.efficiency_pct, 1)}%</b></div><div><small>Deficit</small><b>{formatNumber(balance.deficit_m3, 1)} m³</b></div></div>;
+}
+
 export default App;

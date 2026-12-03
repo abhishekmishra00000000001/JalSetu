@@ -5,6 +5,7 @@ from .models import (
     CropCoefficient,
     CropSeason,
     District,
+    OperatorAssignment,
     Pump,
     Scheme,
     Tariff,
@@ -92,3 +93,11 @@ class TariffAdmin(admin.ModelAdmin):
     )
     search_fields = ("name",)
     ordering = ("-valid_from", "name")
+
+
+@admin.register(OperatorAssignment)
+class OperatorAssignmentAdmin(admin.ModelAdmin):
+    list_display = ("user", "scheme", "is_active")
+    list_filter = ("is_active", "scheme__district")
+    search_fields = ("user__username", "scheme__name", "scheme__district__name")
+    list_select_related = ("user", "scheme", "scheme__district")
