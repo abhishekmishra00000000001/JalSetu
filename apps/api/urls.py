@@ -1,6 +1,7 @@
 """API route definitions."""
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
+from apps.copilot.api import CopilotChatView, CopilotReportView
 from apps.messaging.api import InboundMessageView, MessageListView, OperatorSimulatorView
 
 from .views import (
@@ -28,6 +29,8 @@ urlpatterns = [
     path("messaging/inbound/", InboundMessageView.as_view(), name="messaging-inbound"),
     path("messaging/simulate/", OperatorSimulatorView.as_view(), name="messaging-simulate"),
     path("messaging/outbox/", MessageListView.as_view(), name="messaging-outbox"),
+    path("copilot/chat/", CopilotChatView.as_view(), name="copilot-chat"),
+    path("copilot/report/", CopilotReportView.as_view(), name="copilot-report"),
     path("", include(router.urls)),
     path("alerts/", AlertListView.as_view(), name="alert-list"),
     path("alerts/<int:alert_id>/resolve/", AlertResolveView.as_view(), name="alert-resolve"),
