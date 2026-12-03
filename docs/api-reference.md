@@ -79,7 +79,7 @@ An alert contains `id`, `scheme`, `scheme_name`, `pump`, `pump_name`, `type`, `s
 
 | Method and path | Access | Contract |
 | --- | --- | --- |
-| `GET /api/pump-logs/` | Authenticated | List visible pump logs. No query filters. |
+| `GET /api/pump-logs/` | Authenticated | List visible pump logs. Optional filters: `scheme_id` (positive scheme ID), `from`, and `to` (`YYYY-MM-DD`). |
 | `POST /api/pump-logs/` | Admin or assigned operator | Create a reading. Returns `201` with the saved log. |
 | `GET /api/pump-logs/{id}/` | Authenticated | Retrieve a visible log. |
 | `PUT /api/pump-logs/{id}/` | Authenticated | Replace fields on a visible log. |
