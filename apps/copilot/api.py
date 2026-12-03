@@ -15,6 +15,7 @@ from .tools import CopilotToolError, _period_dates
 class ChatRequestSerializer(serializers.Serializer):
     message = serializers.CharField(max_length=2000, trim_whitespace=True)
     session_id = serializers.CharField(max_length=100, required=False, allow_blank=True)
+    language = serializers.ChoiceField(choices=("auto", "en", "or"), default="auto")
     history = serializers.ListField(
         child=serializers.DictField(),
         required=False,
@@ -62,7 +63,11 @@ class CopilotChatView(APIView):
         serializer = ChatRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         values = serializer.validated_data
-        result = answer_question(values["message"], values.get("history", []))
+        result = answer_question(
+            values["message"],
+            values.get("history", []),
+            language=values["language"],
+        )
         result["session_id"] = values.get("session_id") or str(uuid4())
         return Response(result)
 
