@@ -88,3 +88,53 @@ class Scheme(models.Model):
 
     def __str__(self) -> str:
         return f"{self.name} ({self.district.name})"
+
+class Pump(models.Model):
+    """A pump installed within an irrigation scheme."""
+
+    class Status(models.TextChoices):
+        ACTIVE = "active", "Active"
+        MAINTENANCE = "maintenance", "Under maintenance"
+        INACTIVE = "inactive", "Inactive"
+
+    scheme = models.ForeignKey(
+        Scheme,
+        on_delete=models.CASCADE,
+        related_name="pumps",
+    )
+    name = models.CharField(max_length=120)
+    rated_power_kw = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    rated_discharge_m3h = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    rated_head_m = models.DecimalField(
+        max_digits=8,
+        decimal_places=2,
+        validators=[MinValueValidator(0.01)],
+    )
+    install_year = models.PositiveSmallIntegerField(
+        validators=[MinValueValidator(1900)],
+    )
+    status = models.CharField(
+        max_length=16,
+        choices=Status.choices,
+        default=Status.ACTIVE,
+    )
+
+    class Meta:
+        ordering = ["name"]
+        indexes = [
+            models.Index(
+                fields=["scheme", "name"],
+                name="core_pump_scheme_name_idx",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.scheme.name})"
