@@ -1,15 +1,16 @@
 """Tests for schedule models."""
-from datetime import date, time
+from datetime import date, time, timedelta
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-from apps.core.models import CropCoefficient, CropSeason, District, Pump, Scheme
+from apps.core.models import CropCoefficient, CropSeason, District, Pump, Scheme, Tariff
 
 from apps.data_ingest.models import WeatherDaily
 
 from .models import Schedule
+from .optimizer import ScheduleGenerationError, generate_schedule
 from .services import CropDemandError, calculate_daily_demand
 
 
@@ -191,3 +192,108 @@ class CropDemandServiceTests(TestCase):
 
         self.assertEqual(result.effective_rain_mm, Decimal("0.80"))
         self.assertEqual(result.net_irrigation_mm, Decimal("4.70"))
+
+
+class SchedulerOptimizerTests(TestCase):
+    """Tests for constrained optimization, rain handling, and persistence."""
+
+    def setUp(self):
+        self.start_date = date.today() + timedelta(days=3)
+        district = District.objects.create(
+            name="Test District", code="OPT", latitude=19.9, longitude=83.2,
+        )
+        self.scheme = Scheme.objects.create(
+            name="Optimizer Scheme",
+            district=district,
+            latitude=19.9,
+            longitude=83.2,
+            command_area_ha=10,
+        )
+        self.pump = Pump.objects.create(
+            scheme=self.scheme,
+            name="Optimizer Pump",
+            rated_power_kw=10,
+            rated_discharge_m3h=20,
+            rated_head_m=15,
+            install_year=2020,
+        )
+        self.season = CropSeason.objects.create(
+            scheme=self.scheme,
+            crop="paddy",
+            area_ha=1,
+            sowing_date=self.start_date - timedelta(days=5),
+            season=CropSeason.Season.KHARIF,
+        )
+        for stage, kc in (
+            (CropCoefficient.Stage.INITIAL, "1.00"),
+            (CropCoefficient.Stage.DEVELOPMENT, "1.10"),
+            (CropCoefficient.Stage.MID_SEASON, "1.20"),
+            (CropCoefficient.Stage.LATE_SEASON, "0.90"),
+        ):
+            CropCoefficient.objects.create(
+                crop="paddy", stage=stage, kc=kc, stage_days=30,
+            )
+        Tariff.objects.create(
+            name="Test tariff",
+            valid_from=self.start_date - timedelta(days=1),
+            valid_to=self.start_date + timedelta(days=14),
+            peak_start=time(18, 0),
+            peak_end=time(22, 0),
+            peak_rate=10,
+            offpeak_rate=2,
+        )
+        WeatherDaily.objects.create(
+            scheme=self.scheme,
+            date=self.start_date,
+            rainfall_mm=0,
+            min_temperature_c=22,
+            max_temperature_c=31,
+            solar_radiation_mj_m2=18,
+            wind_speed_m_s=2,
+            relative_humidity_pct=65,
+            et0_mm=5,
+            is_forecast=True,
+        )
+
+    def test_optimizer_beats_fixed_peak_baseline_and_saves_runs(self):
+        result = generate_schedule(self.scheme, start_date=self.start_date, days=1)
+
+        self.assertGreater(result.baseline_cost, result.optimized_cost)
+        self.assertGreater(result.savings_pct, Decimal("0"))
+        self.assertTrue(result.schedules)
+        self.assertEqual(Schedule.objects.filter(scheme=self.scheme).count(), len(result.schedules))
+        self.assertTrue(all(row.status == Schedule.Status.PROPOSED for row in result.schedules))
+        self.assertTrue(all(row.start_time.hour < 18 for row in result.schedules))
+
+    def test_heavy_rain_skips_optimizer_irrigation(self):
+        WeatherDaily.objects.filter(scheme=self.scheme).update(rainfall_mm=25)
+
+        result = generate_schedule(self.scheme, start_date=self.start_date, days=1)
+
+        self.assertEqual(result.schedules, ())
+        self.assertEqual(result.optimized_cost, Decimal("0.00"))
+        self.assertGreater(result.baseline_cost, Decimal("0"))
+
+    def test_repeated_generation_replaces_only_pending_schedule_rows(self):
+        first = generate_schedule(self.scheme, start_date=self.start_date, days=1)
+        second = generate_schedule(self.scheme, start_date=self.start_date, days=1)
+
+        self.assertEqual(len(first.schedules), len(second.schedules))
+        self.assertEqual(Schedule.objects.filter(scheme=self.scheme).count(), len(second.schedules))
+
+    def test_missing_forecast_is_reported(self):
+        with self.assertRaisesRegex(ScheduleGenerationError, "Missing forecast weather"):
+            generate_schedule(self.scheme, start_date=self.start_date + timedelta(days=1), days=1)
+
+    def test_limited_pump_capacity_is_reported_as_unmet_volume(self):
+        self.season.area_ha = 1000
+        self.season.save(update_fields=["area_ha"])
+
+        result = generate_schedule(self.scheme, start_date=self.start_date, days=1)
+
+        self.assertGreater(result.unmet_volume_m3, Decimal("0"))
+        self.assertTrue(result.schedules)
+        self.assertLessEqual(
+            sum((row.end_time.hour - row.start_time.hour) for row in result.schedules),
+            12,
+        )

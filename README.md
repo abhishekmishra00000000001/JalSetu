@@ -55,6 +55,23 @@ The command creates three demo districts, nine demo schemes, pumps, paddy crop s
     python scripts/generate_dummy_data.py --end-date 2026-10-15
 
 The command only replaces pump logs for its demo pumps inside the generated 90-day period. Pumped volume is estimated from run hours multiplied by rated discharge. Schedules are advisory; operators make final decisions.
+
+## Pump schedule generation
+
+Generate a seven-day cost-aware schedule for all schemes, or select one scheme:
+
+    python manage.py generate_schedules
+    python manage.py generate_schedules --scheme-id 1 --days 7
+
+The PuLP optimizer uses active crop seasons, forecast weather, pump discharge and power ratings, configured operating hours, and the applicable tariff. It limits each pump's daily run time and skips runs when forecast rain meets the configured heavy-rain threshold. When installed pump capacity cannot fully meet crop demand, it schedules the maximum available volume and reports the unmet amount. The command stores proposed `Schedule` rows and reports estimated cost and savings against a fixed peak-first baseline that ignores rainfall.
+
+Schedule API routes:
+
+- `GET /api/schemes/{id}/schedule/?from=YYYY-MM-DD&to=YYYY-MM-DD`
+- `POST /api/schemes/{id}/schedule/generate/` with `{"start_date":"YYYY-MM-DD","days":7}`
+
+Schedule generation requires an authenticated user. Its response includes optimized cost, baseline cost, percent savings, and unmet water volume. Configure the operating window, per-pump daily run limit, and heavy-rain threshold with `SCHEDULER_*` variables in `.env`. Scheduling is advisory; the API does not send instructions to operators.
+
 ## Frontend dashboard
 
 The React/Vite dashboard is in frontend/. It currently uses synthetic demo data; its other navigation sections are placeholders until their backend APIs are available. OpenStreetMap tiles require an internet connection.
