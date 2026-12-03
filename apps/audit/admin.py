@@ -1,7 +1,7 @@
-"""Admin configuration for audit input records."""
+"""Admin configuration for audit records."""
 from django.contrib import admin
 
-from .models import PumpLog, WaterBalance
+from .models import Alert, PumpLog, WaterBalance
 
 
 @admin.register(PumpLog)
@@ -42,3 +42,20 @@ class WaterBalanceAdmin(admin.ModelAdmin):
     list_select_related = ("scheme", "scheme__district")
     date_hierarchy = "period_start"
     ordering = ("-period_start", "scheme__name")
+
+
+@admin.register(Alert)
+class AlertAdmin(admin.ModelAdmin):
+    """Admin options for audit alerts."""
+
+    list_display = ("type", "severity", "scheme", "pump", "created_at", "resolved")
+    list_filter = ("resolved", "severity", "type", "scheme__district")
+    search_fields = (
+        "message",
+        "suggested_action",
+        "scheme__name",
+        "pump__name",
+    )
+    list_select_related = ("scheme", "pump")
+    date_hierarchy = "created_at"
+    ordering = ("-created_at",)
