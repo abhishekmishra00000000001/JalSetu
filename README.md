@@ -56,6 +56,32 @@ The command creates three demo districts, nine demo schemes, pumps, paddy crop s
 
 The command only replaces pump logs for its demo pumps inside the generated 90-day period. Pumped volume is estimated from run hours multiplied by rated discharge. Schedules are advisory; operators make final decisions.
 
+## One-command demo
+
+After completing the Windows setup below, run the PowerShell demo launcher from the repository root:
+
+    .\demo.ps1
+
+It migrates the local database, seeds synthetic demo and copilot guidance data, fetches weather with the configured offline fallback, generates seven-day schedules, runs the water audit, prompts for a superuser if needed, and starts Django and Vite in separate windows. The launcher only operates on this checkout's local `db.sqlite3`; it refuses a configured PostgreSQL database. To explicitly reset the local demo database, run `demo.ps1 -ResetDatabase` and type `RESET` when prompted. Use `demo.ps1 -NoServers` to prepare data without opening server windows.
+
+See [the five-minute walkthrough](docs/demo-walkthrough.md) for the live demo sequence, architecture diagram, and limitations.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[React dashboard] -->|/api| Django[Django REST API]
+    Browser -->|map tiles| OSM[OpenStreetMap]
+    Django --> DB[(SQLite or PostgreSQL)]
+    Django --> Scheduler[PuLP scheduler]
+    Weather[Open-Meteo and NASA POWER] --> Django
+    Copilot[Read-only Copilot tools] --> Django
+```
+
+### Screenshots
+
+Capture screenshots from the seeded dashboard before the final presentation. Suggested views: Overview, scheme water balance, generated schedule, open alerts, and Copilot. Save them under `docs/screenshots/` and add them here; keep credentials and personal information out of captures.
+
 ## Weather ingestion
 
 Fetch seven days of weather for all schemes (or pass `--scheme-id` to select one):
