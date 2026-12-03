@@ -1,7 +1,14 @@
 """Admin configuration for core irrigation models."""
 from django.contrib import admin
 
-from .models import District, Pump, Scheme
+from .models import (
+    CropCoefficient,
+    CropSeason,
+    District,
+    Pump,
+    Scheme,
+    Tariff,
+)
 
 
 @admin.register(District)
@@ -47,3 +54,41 @@ class PumpAdmin(admin.ModelAdmin):
     search_fields = ("name", "scheme__name", "scheme__district__name")
     list_select_related = ("scheme", "scheme__district")
     ordering = ("scheme__name", "name")
+
+
+@admin.register(CropSeason)
+class CropSeasonAdmin(admin.ModelAdmin):
+    """Admin options for seasonal crops."""
+
+    list_display = ("crop", "scheme", "season", "area_ha", "sowing_date")
+    list_filter = ("season", "scheme__district")
+    search_fields = ("crop", "scheme__name", "scheme__district__name")
+    list_select_related = ("scheme", "scheme__district")
+    ordering = ("scheme__name", "sowing_date")
+
+
+@admin.register(CropCoefficient)
+class CropCoefficientAdmin(admin.ModelAdmin):
+    """Admin options for FAO-56 crop coefficients."""
+
+    list_display = ("crop", "stage", "kc", "stage_days")
+    list_filter = ("stage",)
+    search_fields = ("crop",)
+    ordering = ("crop", "stage")
+
+
+@admin.register(Tariff)
+class TariffAdmin(admin.ModelAdmin):
+    """Admin options for electricity tariffs."""
+
+    list_display = (
+        "name",
+        "valid_from",
+        "valid_to",
+        "peak_start",
+        "peak_end",
+        "peak_rate",
+        "offpeak_rate",
+    )
+    search_fields = ("name",)
+    ordering = ("-valid_from", "name")

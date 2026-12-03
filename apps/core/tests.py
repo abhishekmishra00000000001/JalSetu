@@ -1,7 +1,10 @@
 """Tests for core irrigation models."""
+from datetime import date, time
+
+from django.db import IntegrityError, transaction
 from django.test import TestCase
 
-from .models import District, Pump, Scheme
+from .models import CropCoefficient, CropSeason, District, Pump, Scheme, Tariff
 
 
 class DistrictSchemeModelTests(TestCase):
@@ -56,3 +59,63 @@ class PumpModelTests(TestCase):
         self.assertEqual(scheme.pumps.get(pk=pump.pk), pump)
         self.assertEqual(pump.status, Pump.Status.ACTIVE)
         self.assertEqual(str(pump), "Pump 1 (Attabira Lift)")
+
+class CropAndTariffModelTests(TestCase):
+    """Tests for crop seasons, coefficients, and tariffs."""
+
+    def setUp(self):
+        district = District.objects.create(
+            name="Kalahandi",
+            code="KAL",
+            latitude=19.9,
+            longitude=83.1,
+        )
+        self.scheme = Scheme.objects.create(
+            name="Mukhiguda Lift",
+            district=district,
+            latitude=19.7,
+            longitude=83.2,
+            command_area_ha=125.5,
+        )
+
+    def test_crop_season_belongs_to_scheme(self):
+        crop_season = CropSeason.objects.create(
+            scheme=self.scheme,
+            crop="paddy",
+            area_ha=80,
+            sowing_date=date(2026, 6, 15),
+            season=CropSeason.Season.KHARIF,
+        )
+
+        self.assertEqual(self.scheme.crop_seasons.get(pk=crop_season.pk), crop_season)
+        self.assertIn("Kharif", str(crop_season))
+
+    def test_crop_coefficient_is_unique_per_crop_stage(self):
+        CropCoefficient.objects.create(
+            crop="paddy",
+            stage=CropCoefficient.Stage.INITIAL,
+            kc=1.05,
+            stage_days=20,
+        )
+
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                CropCoefficient.objects.create(
+                    crop="paddy",
+                    stage=CropCoefficient.Stage.INITIAL,
+                    kc=1.1,
+                    stage_days=20,
+                )
+
+    def test_tariff_rejects_end_date_before_start_date(self):
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                Tariff.objects.create(
+                    name="Demo tariff",
+                    valid_from=date(2026, 4, 1),
+                    valid_to=date(2026, 3, 31),
+                    peak_start=time(18, 0),
+                    peak_end=time(22, 0),
+                    peak_rate=8.5,
+                    offpeak_rate=4.2,
+                )
